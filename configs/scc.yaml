@@ -42,9 +42,9 @@
 
 schema: 1
 
-project: TODO
-env_dir: TODO
-hf_home: TODO
+project: co-safe
+env_dir: /restricted/projectnb/co-safe/llm-eval-pipeline/env
+hf_home: /restricted/projectnb/co-safe/.cache/huggingface
 
 # Written by scripts/00_setup.sh --detect-modules; one module name per line.
 modules:
