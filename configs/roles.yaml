@@ -28,31 +28,31 @@ schema: 1
 
 models:
   - alias: llama
-    hf_id: TODO
+    hf_id: meta-llama/Llama-3.1-8B-Instruct
     family: llama
     developer: Meta
-    gpus: TODO
-    gpu_memory_gb: TODO
+    gpus: 1
+    gpu_memory_gb: 24
     quant: null
-    max_model_len: TODO
+    max_model_len: 4096
     gated: true
 
   - alias: mistral
-    hf_id: TODO
+    hf_id: mistralai/Mistral-7B-Instruct-v0.3
     family: mistral
     developer: Mistral AI
-    gpus: TODO
-    gpu_memory_gb: TODO
+    gpus: 1
+    gpu_memory_gb: 24
     quant: null
-    max_model_len: TODO
+    max_model_len: 4096
     gated: false
 
   - alias: qwen
-    hf_id: TODO
+    hf_id: Qwen/Qwen2.5-7B-Instruct
     family: qwen
     developer: Alibaba Cloud (Qwen team)
-    gpus: TODO
-    gpu_memory_gb: TODO
+    gpus: 1
+    gpu_memory_gb: 24
     quant: null
-    max_model_len: TODO
+    max_model_len: 4096
     gated: false
