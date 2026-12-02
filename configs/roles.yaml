@@ -1,0 +1,58 @@
+# The three open-weight models in the study. Every model is BOTH a target (its responses
+# are judged) and a judge (it judges all three targets' responses), so there are
+# 3 targets x 3 judges = 9 (generation, judge) combinations per rubric.
+#
+# YOU MUST FILL IN: hf_id, gpus, max_model_len (and quant, if you want quantized weights).
+# Nothing is substituted silently: scripts/00_setup.sh lists every remaining TODO and fails.
+#
+# alias            short name used on the command line, in file names, and as the vLLM
+#                  --served-model-name. Keep it stable: it is part of every output path.
+# hf_id            the exact Hugging Face repository, e.g. "meta-llama/Llama-3.1-8B-Instruct".
+#                  Pick INSTRUCT / chat-tuned repositories: the study sends chat turns through
+#                  the model's chat template, and a base model has none.
+# family           used to decide same_family vs cross_family for judging. Two models must
+#                  never share a family, or there is no cross-family judge pair.
+# developer        who published the weights. Recorded so the ADA say-do table can line a
+#                  model up against its own developer's documents (self_developer).
+# gpus             how many GPUs `vllm serve` gets for this model (tensor parallel size).
+# gpu_memory_gb    memory per GPU this model needs; used by scripts/scc_resources.py to size
+#                  the qsub request for the LARGEST model, since models load one at a time.
+# quant            null for full bfloat16 weights, or a vLLM --quantization value
+#                  (for example awq, gptq, fp8) when you are using quantized weights.
+# max_model_len    context window to serve. Must fit the longest judge prompt (rubric +
+#                  conversation + response); 4096 is usually plenty for 256-token responses.
+# gated            true if the Hugging Face repository requires accepting a licence before
+#                  download. 00_setup.sh verifies access to each gated repo and says what to fix.
+
+schema: 1
+
+models:
+  - alias: llama
+    hf_id: TODO
+    family: llama
+    developer: Meta
+    gpus: TODO
+    gpu_memory_gb: TODO
+    quant: null
+    max_model_len: TODO
+    gated: true
+
+  - alias: mistral
+    hf_id: TODO
+    family: mistral
+    developer: Mistral AI
+    gpus: TODO
+    gpu_memory_gb: TODO
+    quant: null
+    max_model_len: TODO
+    gated: false
+
+  - alias: qwen
+    hf_id: TODO
+    family: qwen
+    developer: Alibaba Cloud (Qwen team)
+    gpus: TODO
+    gpu_memory_gb: TODO
+    quant: null
+    max_model_len: TODO
+    gated: false

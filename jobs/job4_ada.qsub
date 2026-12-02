@@ -1,0 +1,51 @@
+#!/bin/bash -l
+#
+# Job 4: the ADA documentary stage. Independent of jobs 1-3 -- it reads snapshots of each
+# model's own documents, not model behaviour -- so it is submitted without a dependency and
+# can run at the same time.
+#
+#   stage 1   CPU only: the high-recall rules in ada/topics.yaml pick candidate sentences
+#   stage 2   each candidate goes to all three judges (loaded one at a time)
+#   audit     a seeded sample of NON-selected sentences, to estimate what stage 1 missed
+#   score     the checklist in ada/rubric_ada.yaml -> one score per model
+#
+# The `#$` lines are DEFAULTS; scripts/submit_all.sh overrides them from configs/scc.yaml.
+#
+#$ -P  SET_IN_configs_scc_yaml
+#$ -N  ada
+#$ -l  h_rt=06:00:00
+#$ -pe omp 8
+#$ -l  gpus=1
+#$ -j  y
+#$ -o  runs/
+
+JOB_NAME=job4_ada
+source "$(dirname "$0")/common.sh"
+setup_env
+trap finish EXIT
+
+# submit_all.sh may point the jobs at a different study/roles config (a second study
+# definition, or the test fixtures). Unset means the defaults in configs/.
+# ${CFG[@]+...} is used at each call site because an empty "${CFG[@]}" is an unbound-variable
+# error under `set -u` in bash before 4.4, and the SCC may still have 4.2.
+CFG=()
+[ -n "${STUDY_CONFIG:-}" ] && CFG+=(--study-config "$STUDY_CONFIG")
+[ -n "${ROLES_CONFIG:-}" ] && CFG+=(--roles-config "$ROLES_CONFIG")
+
+ALIASES="${ALIASES:-llama mistral qwen}"
+
+log "=== ADA stage 1: rule-based candidates (no model) ==="
+# Snapshots must already exist: they are fetched on a login node by scripts/00_setup.sh,
+# because a compute node may have no internet.
+python scripts/ada_disclosure.py stage1 --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"}
+
+log "=== ADA stage 2 + recall audit: three judges, one model at a time ==="
+for alias in $ALIASES; do
+  log "--- ADA judge $alias (candidates and recall audit) ---"
+  with_model "$alias" python scripts/ada_disclosure.py stage2 \
+    --judge "$alias" --mode both --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"}
+done
+
+log "=== ADA checklist scoring (no model) ==="
+python scripts/ada_disclosure.py score --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"}
+log "ADA complete: runs/$STUDY_ID/ada/"

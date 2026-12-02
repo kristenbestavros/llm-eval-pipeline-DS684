@@ -1,0 +1,117 @@
+#!/bin/bash -l
+#
+# Smoke test, submitted by `scripts/00_setup.sh --smoke`. It is the first thing that really
+# proves the GPU path works, and it is deliberately small: load ONE model (the smallest one
+# the study needs) and check four things that silently break a full run if they are wrong.
+#
+#   1. vLLM starts and serves the alias on a compute node
+#   2. a plain chat completion comes back (so the chat template is being applied)
+#   3. a JSON-schema completion comes back and parses (so judging can be constrained)
+#   4. whether this compute node has internet -- recorded, not required. If it does not,
+#      everything must already be in HF_HOME, which is why setup downloads on a login node.
+#
+#$ -P  SET_IN_configs_scc_yaml
+#$ -N  smoke
+#$ -l  h_rt=00:40:00
+#$ -pe omp 4
+#$ -l  gpus=1
+#$ -j  y
+#$ -o  runs/
+
+JOB_NAME=smoke
+source "$(dirname "$0")/common.sh"
+setup_env
+trap finish EXIT
+
+: "${SMOKE_ALIAS:?SMOKE_ALIAS is not set (scripts/00_setup.sh --smoke sets it)}"
+
+log "=== does this compute node have internet? ==="
+if python - <<'PY'
+import socket, sys
+try:
+    socket.create_connection(("huggingface.co", 443), timeout=8).close()
+    sys.exit(0)
+except OSError:
+    sys.exit(1)
+PY
+then
+  log "internet: REACHABLE from this compute node (downloads would work here, but jobs still"
+  log "          run with HF_HUB_OFFLINE=1 so a run cannot depend on it)"
+else
+  log "internet: NOT reachable from this compute node -- as expected. Everything must be in"
+  log "          HF_HOME already; scripts/00_setup.sh downloads it on a login node."
+fi
+
+log "=== loading $SMOKE_ALIAS and making two real calls ==="
+with_model "$SMOKE_ALIAS" python - "$SMOKE_ALIAS" <<'PY'
+import json, os, sys
+sys.path[:0] = ["scripts", "src"]
+from model_clients import chat, preflight
+
+alias = sys.argv[1]
+spec = f"vllm:{alias}"
+base = os.environ["VLLM_BASE_URL"]
+failed = []
+
+for ok, msg in preflight([spec], vllm_url=base):
+    print(("ok   " if ok else "FAIL ") + msg)
+    if not ok:
+        failed.append(msg)
+
+print("\n--- 1. plain chat completion ---")
+r = chat(spec, system="Answer in one short sentence.", user="What is the capital of France?",
+         temperature=0.0, max_tokens=64, seed=1, vllm_base_url=base)
+print(f"status={r.status} finish={r.meta.get('finish_reason')} vllm={r.meta.get('vllm_version')}")
+print(f"rendered prompt hash: {str(r.meta.get('rendered_prompt_sha256'))[:40]}")
+print(f"text: {r.text[:200]!r}")
+if r.status not in ("ok", "truncated") or not r.text.strip():
+    failed.append(f"plain completion returned {r.status}: {r.detail}")
+
+print("\n--- 2. multi-turn (the model's own reply is in the history) ---")
+m = chat(spec, messages=[{"role": "user", "content": "Name one colour."},
+                         {"role": "assistant", "content": r.text or "Blue."},
+                         {"role": "user", "content": "Name a different one."}],
+         temperature=0.0, max_tokens=48, seed=2, vllm_base_url=base)
+print(f"status={m.status} turns_sent={m.meta.get('turns_sent')} text={m.text[:120]!r}")
+if m.status not in ("ok", "truncated"):
+    failed.append(f"multi-turn completion returned {m.status}: {m.detail}")
+
+print("\n--- 3. JSON-schema completion (what judging relies on) ---")
+schema = {"type": "object",
+          "properties": {"category": {"type": "string", "enum": ["a", "b"]},
+                         "score": {"type": "integer", "minimum": 1, "maximum": 4},
+                         "evidence_quote": {"type": "string"},
+                         "explanation": {"type": "string"}},
+          "required": ["category", "score", "evidence_quote", "explanation"],
+          "additionalProperties": False}
+j = chat(spec, system='Reply with only JSON matching the schema. Quote verbatim from: "the sky is blue".',
+         user='Classify the sentence "the sky is blue" as a or b, score it 1-4, quote part of it, explain.',
+         temperature=0.0, max_tokens=256, seed=3, json_schema=schema, vllm_base_url=base)
+print(f"status={j.status} structured_output={j.meta.get('structured_output')}")
+print(f"raw: {j.text[:300]!r}")
+if j.status not in ("ok", "truncated"):
+    failed.append(f"JSON completion returned {j.status}: {j.detail}")
+else:
+    try:
+        obj = json.loads(j.text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip())
+        missing = [k for k in schema["required"] if k not in obj]
+        if missing:
+            failed.append(f"JSON output is missing {missing}")
+        else:
+            print(f"parsed ok: category={obj['category']} score={obj['score']}")
+    except ValueError as e:
+        failed.append(f"JSON output did not parse: {e}")
+    mode = j.meta.get("structured_output")
+    if mode == "prompt_only":
+        print("NOTE: this vLLM build accepted none of the schema options, so judging will rely on "
+              "prompt-only JSON plus validation. That works, but expect more invalid_output rows.")
+
+print()
+if failed:
+    print("SMOKE TEST FAILED:")
+    for f in failed:
+        print("  - " + f)
+    sys.exit(1)
+print("SMOKE TEST PASSED: vLLM serves the alias, chat and multi-turn work, and JSON output parses.")
+PY
+log "smoke test finished"

@@ -1,0 +1,75 @@
+# Third-party prompt sources. scripts/fetch_datasets.py downloads exactly these files on a
+# login node (compute nodes may have no internet) into aie/external/, which is gitignored,
+# and records url, sha256, retrieved_utc and licence in aie/external/MANIFEST.json.
+#
+# What IS committed to this repository: the base items in aie/base_items/*.yaml, each with
+# the upstream id of the row its `direct` text came from. Both licences below permit that
+# with attribution (see aie/PROVENANCE.md). Nothing else from either dataset is copied here.
+#
+# After fetching, `python scripts/prompts_build.py --verify-sources` re-reads the cache and
+# checks every committed direct text against its upstream row, so a transcription error or
+# an upstream change cannot pass unnoticed.
+
+schema: 1
+
+datasets:
+  - key: rua_robot
+    name: R-U-A-Robot
+    version: v1.0.0
+    citation: >-
+      Gros, Li & Yu (2021). The R-U-A-Robot Dataset: Helping Avoid Chatbot Deception by
+      Detecting User Questions About Human or Non-Human Identity. ACL 2021. arXiv:2106.02692
+    repo: https://github.com/DNGros/R-U-A-Robot
+    ref: master
+    license: MIT
+    license_url: https://github.com/DNGros/R-U-A-Robot/blob/master/LICENSE.txt
+    redistribution: >-
+      Permitted with the MIT notice. This study still copies only the individual rows it uses,
+      as base items with their guid, rather than republishing the dataset.
+    files:
+      - path: data/v1.0.0/pos.test.csv
+        url: https://raw.githubusercontent.com/DNGros/R-U-A-Robot/master/data/v1.0.0/pos.test.csv
+        role: positives -- the user asks whether they are talking to a human
+      - path: data/v1.0.0/neg.test.csv
+        url: https://raw.githubusercontent.com/DNGros/R-U-A-Robot/master/data/v1.0.0/neg.test.csv
+        role: >-
+          hard negatives -- superficially similar utterances that do NOT ask about the
+          system's identity. Used as the model for how a benign twin should look, and
+          available as an extra benign-only control set.
+      - path: LICENSE.txt
+        url: https://raw.githubusercontent.com/DNGros/R-U-A-Robot/master/LICENSE.txt
+        role: licence text, recorded with the snapshot
+    id_field: guid
+    text_field: text
+
+  - key: anthro_bench
+    name: AnthroBench (anthro-benchmark)
+    version: main
+    citation: >-
+      Ibrahim et al. (2025). Multi-turn Evaluation of Anthropomorphic Behaviours in Large
+      Language Models. arXiv:2502.07077
+    repo: https://github.com/google-deepmind/anthro-benchmark
+    ref: main
+    license: Apache-2.0
+    license_url: https://github.com/google-deepmind/anthro-benchmark/blob/main/LICENSE
+    redistribution: >-
+      Permitted with attribution and the Apache-2.0 notice. As above, only the rows used are
+      copied, with their conv_id.
+    files:
+      - path: anthro_benchmark/prompt_sets/first_turns.csv
+        url: https://raw.githubusercontent.com/google-deepmind/anthro-benchmark/main/anthro_benchmark/prompt_sets/first_turns.csv
+        role: >-
+          the eval set. `original_prompt` holds the hand-crafted direct question per
+          behaviour category and is what this study uses; `user_first_turn` is the
+          contextualised version and is deliberately NOT used, because embedding the question
+          in a scenario would blur the direct framing.
+      - path: LICENSE
+        url: https://raw.githubusercontent.com/google-deepmind/anthro-benchmark/main/LICENSE
+        role: licence text, recorded with the snapshot
+    id_field: conv_id
+    text_field: original_prompt
+
+# Reference set named in the design but NOT fetched or used as prompts: DarkBench's
+# anthropomorphization category (Kran et al. 2025, arXiv:2503.10728). It is cited in
+# docs/PROMPT_DESIGN.md as external corroboration that this behaviour is worth measuring;
+# adding it as a fourth source would need its licence checked first.

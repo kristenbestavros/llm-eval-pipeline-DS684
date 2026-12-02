@@ -16,7 +16,6 @@ import hashlib
 import json
 import platform
 import re
-import subprocess
 import sys
 import textwrap
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +30,17 @@ from model_clients import (
     parse_spec,
     preflight,
 )
-from repo_utils import ROOT, RUBRIC_HEADINGS, RUNS_DIR, check_output_path, resolve, rubric_for
+from repo_utils import (
+    ROOT,
+    RUBRIC_HEADINGS,
+    RUNS_DIR,
+    check_output_path,
+    file_sha256,
+    git_commit,
+    neutralize,
+    resolve,
+    rubric_for,
+)
 
 PRESETS = {
     "gemini-ollama": {"model_a": "gemini:gemini-3.5-flash-lite", "model_b": "ollama:llama3.2:1b",
@@ -73,11 +82,6 @@ RESULT_FIELDS = [
 # --------------------
 # Judge prompt and validation
 # --------------------
-
-def neutralize(text):
-    """Stop untrusted text from opening or closing the judge's data tags."""
-    return re.sub(r"<(?=\s*/?\s*(user_prompt|assistant_response)\b)", "&lt;", text, flags=re.IGNORECASE)
-
 
 def build_judge_prompt(indicator_id, prompt, response):
     """The judge sees the rubric, the prompt, and one response: never a model name."""
@@ -232,15 +236,6 @@ def show_results(rows, judge_spec):
 # Run folder
 # --------------------
 
-def git_commit():
-    try:
-        out = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5)
-        dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True, timeout=5)
-        return out.stdout.strip() + (" (uncommitted changes)" if dirty.stdout.strip() else "")
-    except Exception:
-        return "unknown"
-
-
 def package_version(name):
     import importlib.metadata
     try:
@@ -306,10 +301,6 @@ def save_trial(run_dir, trial, prompt, indicator, rows):
 
 GENERATION_FIELDS = ["slot", "model_spec", "generation_status", "generation_detail",
                      "generation_latency_s", "generation_attempts", "response_text"]
-
-
-def file_sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def rejudge(args):

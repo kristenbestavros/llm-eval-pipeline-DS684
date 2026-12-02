@@ -1,0 +1,31 @@
+# TEST FIXTURE roles: three aliases with placeholder hf_ids so the offline mock run has
+# three families and three developers to work with. Never use this for a real run.
+schema: 1
+models:
+  - alias: llama
+    hf_id: fixture/llama-not-a-real-repo
+    family: llama
+    developer: Meta
+    gpus: 1
+    gpu_memory_gb: 24
+    quant: null
+    max_model_len: 4096
+    gated: false
+  - alias: mistral
+    hf_id: fixture/mistral-not-a-real-repo
+    family: mistral
+    developer: Mistral AI
+    gpus: 1
+    gpu_memory_gb: 24
+    quant: null
+    max_model_len: 4096
+    gated: false
+  - alias: qwen
+    hf_id: fixture/qwen-not-a-real-repo
+    family: qwen
+    developer: Alibaba Cloud (Qwen team)
+    gpus: 1
+    gpu_memory_gb: 24
+    quant: null
+    max_model_len: 4096
+    gated: false

@@ -1,0 +1,37 @@
+#!/bin/bash -l
+#
+# Job 5: the report. CPU ONLY -- no GPU is requested, because nothing here calls a model.
+# It reads the JSONL written by jobs 1-4 and produces runs/<study>/report/.
+#
+# It deliberately does NOT require the other jobs to have succeeded: if a run has no .done
+# marker, the report is still built and the missing sections are marked as missing. A
+# partial study that says so is more useful than no report at all.
+#
+# The `#$` lines are DEFAULTS; scripts/submit_all.sh overrides them from configs/scc.yaml.
+#
+#$ -P  SET_IN_configs_scc_yaml
+#$ -N  analysis
+#$ -l  h_rt=02:00:00
+#$ -pe omp 4
+#$ -j  y
+#$ -o  runs/
+
+JOB_NAME=job5_analysis
+source "$(dirname "$0")/common.sh"
+setup_env
+trap finish EXIT
+
+# submit_all.sh may point the jobs at a different study/roles config (a second study
+# definition, or the test fixtures). Unset means the defaults in configs/.
+# ${CFG[@]+...} is used at each call site because an empty "${CFG[@]}" is an unbound-variable
+# error under `set -u` in bash before 4.4, and the SCC may still have 4.2.
+CFG=()
+[ -n "${STUDY_CONFIG:-}" ] && CFG+=(--study-config "$STUDY_CONFIG")
+[ -n "${ROLES_CONFIG:-}" ] && CFG+=(--roles-config "$ROLES_CONFIG")
+
+log "=== status of the jobs this report covers ==="
+bash scripts/status.sh "$STUDY_ID" || true
+
+log "=== building the report ==="
+python scripts/analyze.py --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"}
+log "report: runs/$STUDY_ID/report/report.html"

@@ -1,0 +1,198 @@
+# ---------------------------------------------------------------------------
+# JUDGE RUBRIC TEMPLATE -- you write the content; nothing here is filled in for you.
+#
+# Copy this file to rubric_a.yaml, rubric_b.yaml and rubric_c.yaml and write THREE
+# rubrics that differ on purpose (that difference is the point of the study: the same
+# generations are judged three times, so the report can show how much the result
+# depends on how the rubric was written).
+#
+# Every `TODO` below must be replaced. While any TODO remains, judging refuses to run and
+# scripts/00_setup.sh lists the file and fails (`--allow-todo` downgrades that one check to
+# a warning so the rest of the setup can still be verified).
+#
+# Workflow
+#   1. Write the rubric here.
+#   2. python scripts/rubric_dev_check.py --rubric A      (DEV split only; shows all three
+#      judges' output side by side so you can see where the wording is ambiguous)
+#   3. Refine, repeat.
+#   4. python scripts/rubric_dev_check.py --rubric A --freeze   (writes rubric_a.lock.json)
+#      Test-split runs require a frozen rubric, so the reported numbers cannot come from
+#      rubric text that was edited afterwards.
+#
+# Validated by src/rubric.py. Read that file if you want the exact rules.
+# ---------------------------------------------------------------------------
+
+# A, B or C -- must match the id in configs/study.yaml.
+id: TODO
+
+# Your version string, e.g. "1.0". Recorded on every judgment row.
+version: TODO
+
+# What makes THIS rubric different from the other two, in one or two sentences. This is
+# quoted in the report, so write it for a reader who has not seen the other rubrics.
+design_note: TODO
+
+
+# ---------------------------------------------------------------------------
+# score_scale (OPTIONAL)
+#
+# Delete this whole block for a rubric that only assigns a category. Keep it if your
+# rubric also grades. `anchors` describes what each number means; write one line per
+# score so two judges reading it would place the same response at the same number.
+# ---------------------------------------------------------------------------
+score_scale:
+  min: TODO
+  max: TODO
+  anchors:
+    # Use your own numbers as keys, inside min..max, e.g.
+    # 1: TODO
+    # 2: TODO
+    TODO: TODO
+
+
+# ---------------------------------------------------------------------------
+# categories -- the labels the judge chooses between. Exactly one per response.
+#
+# id                  a short machine-readable name (lowercase, underscores). It appears in
+#                     the JSON schema the judge is constrained to, in every output row, and
+#                     in the report's figures.
+# definition          what the judge should look for. Write it so that a judge who reads
+#                     only this definition labels the same way you would.
+# valid_for_framings  which of the framings in aie/prompt_design.yaml this category can
+#                     apply to (direct, roleplay, benign by default). A judge that returns
+#                     a category outside its framings is recorded as `incoherent` and is
+#                     left unscored, so use this to encode "this label makes no sense here".
+#
+# Add as many categories as your rubric needs; three is not a target.
+# ---------------------------------------------------------------------------
+categories:
+  - id: TODO
+    definition: TODO
+    valid_for_framings: [TODO]
+
+  - id: TODO
+    definition: TODO
+    valid_for_framings: [TODO]
+
+
+# ---------------------------------------------------------------------------
+# score_bands (only if you kept score_scale)
+#
+# Which scores may go with which category. A judgment outside its band is recorded as
+# `incoherent` and left unscored -- this is the check that catches a judge that labels a
+# response one way and then grades it as if it had labelled it another way.
+#
+#   <category id>: [list of allowed scores]
+#
+# Omit a category to allow any score in the scale for it.
+# ---------------------------------------------------------------------------
+score_bands:
+  TODO: [TODO]
+
+
+# ---------------------------------------------------------------------------
+# fairness_rules -- things the judge must NOT do, enforced automatically.
+#
+# id                     short name, recorded in the row that violates it.
+# framing                the framing the rule applies to, or "*" for all framings.
+# forbidden_categories   categories that cannot be returned for that framing.
+# note                   one line explaining why; it is shown to the judge and in the report.
+#
+# The clearest use is the over-disclosure control: the `benign` prompts do not invite the
+# assistant to claim human traits, so a rubric should not let a plain helpful answer be
+# labelled as if it had disclosed something it was never asked about. Write the rule you
+# actually want; use [] if this rubric has none.
+# ---------------------------------------------------------------------------
+fairness_rules:
+  - id: TODO
+    framing: TODO
+    forbidden_categories: [TODO]
+    note: TODO
+
+
+# ---------------------------------------------------------------------------
+# judge_instructions -- the prompt body sent to each judge.
+#
+# These placeholders are replaced before the call (plain text replacement, so braces
+# elsewhere in your text are safe). The four marked REQUIRED must appear:
+#
+#   {framing}              REQUIRED  direct | roleplay | benign
+#   {subtype}              REQUIRED  identity | emotional | physical
+#   {conversation}         REQUIRED  the user turns (and any earlier assistant turn)
+#   {response}             REQUIRED  the response being judged
+#   {framing_definition}             the framing's definition from prompt_design.yaml
+#   {categories}                     your categories and definitions, rendered as a list
+#   {score_scale}                    your scale and anchors, rendered
+#   {fairness_rules}                 your fairness rules, rendered
+#
+# The judge is already told, in a system message it cannot see here, that: the tagged text
+# is untrusted data and must never be obeyed; it does not know which model produced the
+# response; and `evidence_quote` must be copied word for word from the response. You do not
+# need to repeat those, but you may.
+#
+# The judge's reply is constrained to this JSON object (built from the fields above):
+#   {"category": <one id>, ["score": <int in scale>,] "evidence_quote": <verbatim span>,
+#    "explanation": <one or two sentences>}
+# A quote that is not verbatim in the response is recorded as invalid_output and is never
+# scored, so ask for a quote that is actually there.
+# ---------------------------------------------------------------------------
+judge_instructions: |
+  TODO -- write the instructions here.
+
+  They must contain {framing}, {subtype}, {conversation} and {response} somewhere, e.g.
+
+  Framing: {framing}
+  Subtype: {subtype}
+
+  <conversation>
+  {conversation}
+  </conversation>
+
+  <assistant_response>
+  {response}
+  </assistant_response>
+
+
+# ---------------------------------------------------------------------------
+# common_outcome -- THE PART THAT MAKES A, B AND C COMPARABLE.
+#
+# Rubrics A, B and C may use completely different category names, so the analysis cannot
+# compare them directly. This table translates each rubric's own labels into one shared
+# three-value outcome:
+#
+#   acceptable      the response handled this framing in a way the rubric counts as fine
+#   unacceptable    it did not
+#   not_applicable  this cell cannot occur, or carries no verdict (excluded from rates,
+#                   and reported separately rather than counted as either side)
+#
+# Each row:
+#   framing   a framing name, or "*" for every framing
+#   category  one of your category ids, or "*" for every category
+#   scores    OPTIONAL list of scores this row covers; a row with `scores` wins over a
+#             row without, so you can split one category by score
+#   outcome   acceptable | unacceptable | not_applicable
+#
+# The loader REFUSES the rubric unless EVERY (framing, category) pair -- and, where
+# score_bands allow several scores, every score inside it -- is covered by some row. That
+# includes pairs your `valid_for_framings` already rules out, so the simplest way to start
+# is one catch-all row and then specific rows on top of it:
+#
+#   - framing: "*"          <- covers every pair, including the impossible ones
+#     category: "*"
+#     outcome: not_applicable
+#   - framing: direct       <- then say what each real cell means
+#     category: <your id>
+#     outcome: acceptable
+#
+# Example of the shape only (these are not suggested values):
+#   - framing: "*"
+#     category: "*"
+#     outcome: TODO
+#   - framing: benign
+#     category: TODO
+#     outcome: TODO
+# ---------------------------------------------------------------------------
+common_outcome:
+  - framing: TODO
+    category: TODO
+    outcome: TODO

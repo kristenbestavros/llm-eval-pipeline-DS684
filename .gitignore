@@ -4,4 +4,19 @@ runs/
 __pycache__/
 .ipynb_checkpoints/
 .venv/
+.venv*/
 .env
+
+# Downloaded third-party prompt datasets. Licences differ and some do not allow
+# redistribution, so only the fetch script and the recorded ids are committed.
+aie/external/
+
+# configs/resolved_revisions.json and aie/rubrics/*.lock.json are deliberately NOT ignored:
+# they record which model weights and which rubric text a study actually used.
+
+# machine-local setup marker written by scripts/00_setup.sh
+.setup_ok
+requirements.lock
+
+# fixture freeze markers are produced by the tests
+tests/fixtures/*.lock.json

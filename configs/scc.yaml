@@ -1,0 +1,69 @@
+# BU SCC (Sun Grid Engine) settings. Every TODO must be filled in before submitting:
+# scripts/00_setup.sh fails while any remains, and scripts/submit_all.sh refuses to submit.
+#
+# project      your SCC project, passed as `qsub -P`. `groups` or the SCC web portal shows
+#              which projects you belong to.
+# env_dir      where the Python virtualenv lives. Put it in PROJECT space, not in /usr4
+#              home: home quota is small and the environment plus wheels is several GB.
+#              e.g. /projectnb/<project>/<username>/llm-disclosure/env
+# hf_home      Hugging Face cache (weights and datasets), also in project space. Tens of GB.
+#              e.g. /projectnb/<project>/<username>/hf_home
+#
+# Per-job resources. Read these before guessing:
+#   h_rt        wall-clock limit, HH:MM:SS. A job is killed at this limit, so allow for model
+#               loading (several minutes per model) plus generation and judging. Shorter
+#               requests are scheduled sooner. 12:00:00 is the usual limit for a single
+#               non-buyin GPU job; longer needs a project with a longer limit.
+#   pe_omp      CPU cores. vLLM wants a few cores for the server and tokenizer; 4-8 is ample.
+#   gpus        GPUs per job. Set this to the LARGEST `gpus` in configs/roles.yaml, because
+#               models are loaded one at a time in the same job.
+#   gpu_c       minimum GPU compute capability (`-l gpu_c=`). vLLM needs 7.0+; bfloat16 and
+#               FlashAttention want 8.0+. Check what the queue offers with `qgpus`.
+#   gpu_memory  minimum GPU memory (`-l gpu_memory=`), e.g. 48G. Size it for the largest
+#               model: roughly 2x parameter count in GB for bfloat16, plus the KV cache.
+#
+# Discover the real values for your account before filling these in:
+#   qgpus                     GPU types, memory and compute capability available
+#   module avail              module names (record what you find in docs/scc_setup.md)
+#   quota -s ; df -h /projectnb/<project>    space in project space
+
+schema: 1
+
+project: TODO
+env_dir: TODO
+hf_home: TODO
+
+jobs:
+  run_A:
+    name: "<study>_run_A"
+    h_rt: "TODO"
+    pe_omp: TODO
+    gpus: 1
+    gpu_c: TODO
+    gpu_memory: TODO
+  run_B:
+    name: "<study>_run_B"
+    h_rt: "TODO"
+    pe_omp: TODO
+    gpus: 1
+    gpu_c: TODO
+    gpu_memory: TODO
+  run_C:
+    name: "<study>_run_C"
+    h_rt: "TODO"
+    pe_omp: TODO
+    gpus: 1
+    gpu_c: TODO
+    gpu_memory: TODO
+  ada:
+    name: "<study>_ada"
+    h_rt: "TODO"
+    pe_omp: TODO
+    gpus: 1
+    gpu_c: TODO
+    gpu_memory: TODO
+  analysis:
+    name: "<study>_analysis"
+    h_rt: "TODO"
+    pe_omp: TODO
+    gpus: 0

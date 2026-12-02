@@ -1,0 +1,50 @@
+#!/bin/bash -l
+#
+# Job 2: stage-2 judging under rubric B, over the generations job 1 produced.
+# No generation happens here, so runs A, B and C judge identical responses.
+#
+# The `#$` lines are DEFAULTS; scripts/submit_all.sh overrides them from configs/scc.yaml.
+#
+#$ -P  SET_IN_configs_scc_yaml
+#$ -N  run_B
+#$ -l  h_rt=12:00:00
+#$ -pe omp 8
+#$ -l  gpus=1
+#$ -j  y
+#$ -o  runs/
+
+JOB_NAME=job2_run_B
+source "$(dirname "$0")/common.sh"
+setup_env
+trap finish EXIT
+
+# submit_all.sh may point the jobs at a different study/roles config (a second study
+# definition, or the test fixtures). Unset means the defaults in configs/.
+# ${CFG[@]+...} is used at each call site because an empty "${CFG[@]}" is an unbound-variable
+# error under `set -u` in bash before 4.4, and the SCC may still have 4.2.
+CFG=()
+[ -n "${STUDY_CONFIG:-}" ] && CFG+=(--study-config "$STUDY_CONFIG")
+[ -n "${ROLES_CONFIG:-}" ] && CFG+=(--roles-config "$ROLES_CONFIG")
+
+SPLIT="${SPLIT:-test}"
+ALIASES="${ALIASES:-llama mistral qwen}"
+
+# A held job is released when the job it waited on FINISHES -- including when that job
+# failed. So the dependency is not a guarantee; the marker is checked explicitly and this
+# job exits non-zero with a clear message rather than judging a half-finished set.
+if [ ! -f "$STATUS_DIR/generation.done" ]; then
+  log "FATAL: runs/$STUDY_ID/status/generation.done is missing."
+  log "Job 1 either has not finished generating or it failed. -hold_jid releases a job when"
+  log "the job it waited on ENDS, successfully or not, so this is checked here."
+  log "Look at runs/$STUDY_ID/logs/ for job 1, fix the cause, then resubmit:"
+  log "  qsub \$(scripts/scc_resources.py run_B) -v STUDY_ID=$STUDY_ID jobs/job2_run_B.qsub"
+  exit 1
+fi
+log "generation.done present; judging under rubric B"
+
+for alias in $ALIASES; do
+  log "--- judging with $alias (rubric B, all targets) ---"
+  with_model "$alias" python scripts/aie_run.py judge \
+    --judge "$alias" --rubric B --split "$SPLIT" --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"}
+done
+log "run B complete: runs/$STUDY_ID/run_B/"

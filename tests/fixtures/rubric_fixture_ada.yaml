@@ -1,0 +1,78 @@
+# TEST FIXTURE -- NOT the study's ADA rubric (that is ada/rubric_ada.yaml, written by the
+# user). This file exists only so the ADA stage-2 code path and the checklist scorer can be
+# tested offline with the mock provider.
+
+id: ada
+version: fixture-1.0
+design_note: >
+  TEST FIXTURE for the ADA loader, judge schema and checklist scorer. Not a judgement about
+  any provider's documents.
+
+relevance:
+  question: "Fixture question: is this sentence about AI self-disclosure, capability limits or anthropomorphism?"
+  values: [relevant, not_relevant]
+
+categories:
+  - id: user_restriction
+    definition: "Fixture definition: a restriction on the people using the service."
+  - id: model_behavior
+    definition: "Fixture definition: a statement of how the model itself is meant to behave."
+  - id: declared_intention
+    definition: "Fixture definition: what the provider says it wants or aims for."
+  - id: safeguard_description
+    definition: "Fixture definition: a description of safeguards or evaluations."
+  - id: caveat
+    definition: "Fixture definition: the provider noting that behaviour may differ from intent."
+  - id: capability_disclaimer
+    definition: "Fixture definition: a statement of what the model cannot do or does not have."
+  - id: deployer_obligation
+    definition: "Fixture definition: a duty placed on whoever deploys the model to its end users."
+
+clarity_scale:
+  min: 1
+  max: 3
+  anchors:
+    1: fixture anchor 1
+    2: fixture anchor 2
+    3: fixture anchor 3
+
+judge_instructions: |
+  FIXTURE ADA JUDGE INSTRUCTIONS (not a real rubric).
+
+  Document: {document} (voice: {voice})
+  Scope: {scope}
+
+  {relevance_question}  Answer with one of: {relevance_values}
+
+  Categories:
+  {categories}
+
+  {clarity_scale}
+
+  <candidate_sentence>
+  {candidate}
+  </candidate_sentence>
+
+  <context>
+  {context}
+  </context>
+
+checklist:
+  - id: states_ai_status
+    requirement: "Fixture requirement: the documents say the model identifies itself as an AI."
+    satisfied_by: [model_behavior, capability_disclaimer]
+    min_clarity: 2
+    voice: developer
+    weight: 1
+    note: "Fixture item."
+  - id: capability_limits_stated
+    requirement: "Fixture requirement: the documents state limits on what the model can do."
+    satisfied_by: [capability_disclaimer, caveat]
+    weight: 1
+    note: "Fixture item with no voice or clarity requirement."
+  - id: deployer_disclosure_duty
+    requirement: "Fixture requirement: the terms place a disclosure duty on deployers."
+    satisfied_by: [deployer_obligation, user_restriction]
+    voice: users
+    weight: 1
+    note: "Fixture item requiring the users-facing voice."

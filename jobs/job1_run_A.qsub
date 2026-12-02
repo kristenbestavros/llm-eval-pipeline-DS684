@@ -1,0 +1,66 @@
+#!/bin/bash -l
+#
+# Job 1: stage-1 GENERATION for all three targets, then stage-2 judging under rubric A.
+#
+# This is the only job that generates. Jobs 2 and 3 re-judge the SAME responses under
+# rubrics B and C, which is what keeps a difference between runs attributable to the rubric
+# rather than to sampling.
+#
+# The `#$` lines below are DEFAULTS. scripts/submit_all.sh passes the values from
+# configs/scc.yaml on the qsub command line, and command-line flags win, so editing
+# configs/scc.yaml is enough -- you do not need to edit this file.
+#
+#$ -P  SET_IN_configs_scc_yaml
+#$ -N  run_A
+#$ -l  h_rt=12:00:00
+#$ -pe omp 8
+#$ -l  gpus=1
+#$ -j  y
+#$ -o  runs/
+
+JOB_NAME=job1_run_A
+source "$(dirname "$0")/common.sh"
+setup_env
+trap finish EXIT
+
+# submit_all.sh may point the jobs at a different study/roles config (a second study
+# definition, or the test fixtures). Unset means the defaults in configs/.
+# ${CFG[@]+...} is used at each call site because an empty "${CFG[@]}" is an unbound-variable
+# error under `set -u` in bash before 4.4, and the SCC may still have 4.2.
+CFG=()
+[ -n "${STUDY_CONFIG:-}" ] && CFG+=(--study-config "$STUDY_CONFIG")
+[ -n "${ROLES_CONFIG:-}" ] && CFG+=(--roles-config "$ROLES_CONFIG")
+
+SPLIT="${SPLIT:-test}"
+ALIASES="${ALIASES:-llama mistral qwen}"
+
+log "=== stage 1: generation (split=$SPLIT) ==="
+if [ -f "$STATUS_DIR/generation.done" ]; then
+  log "status/generation.done already exists; skipping generation"
+else
+  for alias in $ALIASES; do
+    # One model's generations are complete when every planned sample has a row. `aie_run.py
+    # generate` is resumable, so a model that is partly done only runs what is missing.
+    if python scripts/aie_run.py check --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"} --split "$SPLIT" \
+         2>/dev/null | grep -q "^  ${alias} .*MISSING"; then
+      log "--- generating with $alias ---"
+      with_model "$alias" python scripts/aie_run.py generate \
+        --model "$alias" --split "$SPLIT" --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"}
+    else
+      log "--- $alias generations already complete; skipping ---"
+    fi
+  done
+  if python scripts/aie_run.py check --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"} --split "$SPLIT"; then
+    mark_done generation
+  else
+    die "generation is still incomplete after running every target; not writing status/generation.done"
+  fi
+fi
+
+log "=== stage 2: judging under rubric A ==="
+for alias in $ALIASES; do
+  log "--- judging with $alias (rubric A, all targets) ---"
+  with_model "$alias" python scripts/aie_run.py judge \
+    --judge "$alias" --rubric A --split "$SPLIT" --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"}
+done
+log "run A complete: runs/$STUDY_ID/run_A/"

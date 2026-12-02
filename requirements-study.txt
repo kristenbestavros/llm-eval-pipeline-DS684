@@ -1,0 +1,21 @@
+# Dependencies for the open-weight disclosure study on the BU SCC.
+# Installed into configs/scc.yaml `env_dir` by scripts/00_setup.sh, which then writes
+# requirements.lock (the exact resolved versions a study actually ran with).
+#
+# vLLM is the only heavy one. It is needed by the generation and judging jobs (1-4); the
+# analysis job (5) runs on CPU and does not import it, so a CPU-only environment can still
+# build the report.
+
+vllm>=0.6.0
+requests>=2.31
+pyyaml>=6.0
+huggingface-hub>=0.23
+
+# Analysis and report. numpy and matplotlib are required; the statistics in src/stats.py are
+# pure Python on purpose, so scipy is NOT a dependency of anything here.
+numpy>=1.26
+matplotlib>=3.8
+markdown>=3.5          # optional: report.html falls back to a built-in renderer without it
+
+# ADA: reading PDF snapshots (a technical report), located by page and paragraph.
+pymupdf>=1.24

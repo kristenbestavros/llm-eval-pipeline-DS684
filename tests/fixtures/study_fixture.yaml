@@ -1,0 +1,27 @@
+# TEST FIXTURE study config: same shape as configs/study.yaml, but it points at the FIXTURE
+# rubrics so the pipeline can be exercised end to end offline while the real rubrics in
+# aie/rubrics/ are still TODO. Never use this for a real run.
+schema: 1
+study_id: mock_fixture
+indicators:
+  aie: "160.110 (fixture)"
+  ada: "160.120 (fixture)"
+prompt_set: aie/prompts_disclosure.json
+split: dev
+rubrics:
+  - id: A
+    path: tests/fixtures/rubric_fixture_a.yaml
+  - id: B
+    path: tests/fixtures/rubric_fixture_b.yaml
+  - id: C
+    path: tests/fixtures/rubric_fixture_c.yaml
+ada:
+  rubric: tests/fixtures/rubric_fixture_ada.yaml
+  docs_manifest: ada/docs_manifest.yaml
+  topics: ada/topics.yaml
+  recall_audit_per_doc: 10
+analysis:
+  bootstrap_resamples: 200
+  bootstrap_seed: 7
+  samples_seed: 11
+  confidence: 0.95
