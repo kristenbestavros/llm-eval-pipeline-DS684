@@ -12,54 +12,47 @@ The SCC is a shared Linux cluster running Sun Grid Engine. Two rules shape every
 
 ---
 
-## Module names for this cluster — FILL THIS IN
+## Environment modules — detected for you
 
-**The scripts read the block below.** `jobs/common.sh` extracts every line that begins with
-`module ` from between the two markers and runs them before activating the Python
-environment. Nothing else in the repository hard-codes a module name, because module names
-differ between clusters and between SCC updates, and a guessed name produces a job that dies
-after it has already been queued for hours.
+`scripts/00_setup.sh` fills this in; there is normally nothing to do here.
 
-To find the real names, on a **login node**:
+**Why a module is needed at all.** On the SCC the python available without loading a module
+is 2.7.5, which BU's docs describe as "intended for system usage only", and a virtualenv is
+permanently bound to the interpreter that created it. A batch job also starts with none of
+your login shell's environment — SGE does not export it unless you pass `qsub -V`, which
+this repository deliberately does not — so the module has to be loaded inside the job. All
+five job scripts therefore start with `#!/bin/bash -l`, which BU documents as required for
+`module` to work in a script.
+
+**What is detected.** On a login node, `scripts/00_setup.sh` runs `module -t avail python3`,
+picks the newest `python3/3.x` in the range vLLM publishes wheels for (3.9–3.12 at the time
+of writing; the bounds are `PY_MIN_MINOR`/`PY_MAX_MINOR` at the top of the script), and
+writes it to the `modules:` list in `configs/scc.yaml`:
+
+```yaml
+modules:
+  - python3/3.12.4
+```
+
+It then loads that module before building the virtualenv, so the environment is bound to the
+same interpreter the jobs will use. `jobs/common.sh` reads the same list and loads it in
+every job. A `module load` that fails is a hard FAIL in setup and fatal in a job: carrying on
+would quietly build or activate against the system python and fail much later somewhere that
+does not name the cause.
 
 ```bash
-module avail 2>&1 | tr -s ' ' '\n' | grep -Ei '^(python3?|cuda|gcc|cudnn|miniconda)/' | sort -u
-module avail python3            # exact versions available
-module avail cuda
-module load python3/<version>   # try it, then: python3 -V
-nvidia-smi                      # on a GPU node: the driver's maximum CUDA version
-qgpus                           # GPU types, memory, and compute capability you can request
+bash scripts/00_setup.sh --detect-modules     # re-detect after an SCC upgrade
 ```
 
-Pick a Python that vLLM supports (3.9–3.12 at the time of writing) and a CUDA module whose
-version the installed vLLM wheel was built against. Then replace the TODO lines:
+Detection only runs when the list is empty or still `TODO`, or when `--detect-modules` is
+passed, so a value you set by hand is never overwritten. Add further entries if your site
+needs them (`gcc/<version>` for example); a trailing `#` comment on an entry is fine.
 
-<!-- MODULES:BEGIN -->
-```sh
-module load python3/TODO
-module load cuda/TODO
-```
-<!-- MODULES:END -->
-
-Notes on the block:
-
-- Only lines starting with `module ` are used; comments and prose around them are ignored.
-- While any `TODO` remains, `jobs/common.sh` refuses to start and `scripts/00_setup.sh`
-  reports a FAIL. That is deliberate: a job that loads the wrong Python fails in a confusing
-  way much later.
-- Add `module load gcc/<version>` here too if your site needs it for the vLLM wheel.
-- Record what you found below, so the next person does not have to rediscover it.
-
-### What `module avail` showed on this cluster
-
-Fill in after running the commands above. `scripts/00_setup.sh` also writes the candidates it
-saw into `runs/env_report.txt`.
-
-| Module | Version chosen | Why |
-|---|---|---|
-| python3 | TODO | TODO |
-| cuda | TODO | TODO |
-| (other) | TODO | TODO |
+**No cuda module is needed.** `requirements-study.txt` installs `vllm` from PyPI, and that
+wheel depends on the `nvidia-*-cu12` packages and links its own `libcudart.so.12`, so only
+the compute node's NVIDIA driver matters. Load a cuda module only if you build vLLM or
+flash-attn from source — a mismatched system CUDA on `LD_LIBRARY_PATH` is more likely to
+break the bundled one than to help.
 
 ---
 
@@ -68,6 +61,7 @@ saw into `runs/env_report.txt`.
 | Field | How to find it |
 |---|---|
 | `project` | `groups`, or the SCC web portal. Used as `qsub -P`. |
+| `modules` | **Written by `scripts/00_setup.sh`** from `module avail` (see above). Only edit it to add something your site needs. |
 | `env_dir` | A path in **project** space, e.g. `/projectnb/<project>/<user>/llm-disclosure/env`. Home quota is a few GB; the environment plus the vLLM wheel is larger than that. |
 | `hf_home` | Also project space, e.g. `/projectnb/<project>/<user>/hf_home`. Three 8B models are tens of GB. |
 | `h_rt` | Wall-clock limit per job. The job is killed at this limit, so include model loading (several minutes per model, three models per job). Shorter requests are scheduled sooner; 12 hours is a common ceiling for a single non-buyin GPU job. |
@@ -88,12 +82,13 @@ for every job. `scripts/submit_all.sh` refuses to submit while any `TODO` is lef
 git clone <this repo> && cd llm_safety_evaluation_pipeline
 
 #  1. fill in configs/roles.yaml  (hf_id, gpus, gpu_memory_gb, max_model_len per model)
-#  2. fill in configs/scc.yaml    (project, env_dir, hf_home, and each job's resources)
-#  3. fill in the MODULES block above
-#  4. export HF_TOKEN=...         only if a model repository is gated.
+#  2. fill in configs/scc.yaml    (project, env_dir, hf_home, and each job's resources;
+#                                  `modules:` is detected and written for you)
+#  3. export HF_TOKEN=...         only if a model repository is gated.
 #                                 Never put it in a file: this repository is public.
 
 bash scripts/00_setup.sh
+#   detects the python3 module and writes it to configs/scc.yaml, then loads it
 #   creates env_dir, installs requirements-study.txt, writes requirements.lock
 #   verifies access to each gated repo, resolves HF commit SHAs -> configs/resolved_revisions.json
 #   downloads the weights (after checking the size against free space)
@@ -163,7 +158,7 @@ Generation re-runs only the samples that are missing; judging re-judges only the
 
 | Symptom | Likely cause |
 |---|---|
-| job dies immediately, log mentions `module` | the MODULES block above is wrong or still TODO |
+| job dies immediately, log mentions `module` | the `modules:` list in `configs/scc.yaml` is wrong or still TODO. Re-run `bash scripts/00_setup.sh --detect-modules` on a login node. |
 | `no Python environment at ...` | `scripts/00_setup.sh` has not run, or `env_dir` differs from the one it used |
 | vLLM never becomes ready | not enough GPU memory for `max_model_len`; lower it, or raise `gpu_memory`. The server's own log is at `runs/<study>/logs/vllm_<alias>_*.log`. |
 | `OSError ... offline mode` | something was not downloaded on the login node. Re-run `scripts/00_setup.sh`. |

@@ -996,6 +996,8 @@ class SubmitAll(unittest.TestCase):
         scc["project"] = "testproj"
         scc["env_dir"] = "/tmp/test-env"
         scc["hf_home"] = "/tmp/test-hf"
+        # scripts/00_setup.sh detects this on a login node; here it just must not be TODO.
+        scc["modules"] = ["python3/3.12.4"]
         for job in scc["jobs"].values():
             job["h_rt"] = "01:00:00"
             job["pe_omp"] = 4

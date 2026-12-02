@@ -9,15 +9,13 @@
 #   log MSG              timestamped line
 #   mark_done / mark_failed   write runs/<study>/status/<job>.done or .failed
 #
-# Module names are NOT guessed here. They are read from the block marked MODULES in
-# docs/scc_setup.md, which you fill in after running `module avail` on a login node. Only
-# lines beginning with `module ` are taken from that file.
+# Module names are NOT guessed here. They are read from the `modules:` list in
+# configs/scc.yaml, which scripts/00_setup.sh fills in from `module avail` on a login node.
 
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCC_YAML="$PROJECT_ROOT/configs/scc.yaml"
-SETUP_DOC="$PROJECT_ROOT/docs/scc_setup.md"
 JOB_NAME="${JOB_NAME:-${JOB_NAME_DEFAULT:-job}}"
 
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
@@ -31,24 +29,57 @@ scc_value() {
   printf '%s' "$value"
 }
 
+# Read one top-level YAML list of scalars, one item per line. A trailing comment is stripped
+# and a comment-only line is ignored, so `- python3/3.12.4   # 3.13 has no vLLM wheel` works.
+scc_list() {
+  local key="$1"
+  sed -n "/^${key}:[[:space:]]*\$/,/^[^[:space:]#-]/p" "$SCC_YAML" \
+    | sed -n 's/^[[:space:]]*-[[:space:]]*//p' \
+    | sed -e 's/[[:space:]]*#.*$//' -e 's/[[:space:]]*$//' \
+          -e 's/^["'"'"']//' -e 's/["'"'"']$//' -e '/^$/d'
+}
+
+# The `module` command is a shell function from /etc/profile.d, and a non-login shell does not
+# always have it even though MODULESHOME is inherited. Job scripts use `#!/bin/bash -l`, so
+# this is belt and braces -- but a missing `module` must never be mistaken for a successful
+# load (see load_modules).
+ensure_module_cmd() {
+  if command -v module >/dev/null 2>&1; then return 0; fi
+  local init
+  for init in "${MODULESHOME:-}/init/bash" "${MODULESHOME:-}/init/profile.sh" \
+              /etc/profile.d/modules.sh /usr/share/Modules/init/bash; do
+    [ -r "$init" ] || continue
+    # Every branch is spelled out with `if`: the last command of a `&&` list is still subject
+    # to `set -e`, so a sourced-but-still-missing `module` would kill the job here instead of
+    # reaching the explicit `return 1`.
+    # shellcheck disable=SC1090
+    . "$init" 2>/dev/null || true
+    if command -v module >/dev/null 2>&1; then return 0; fi
+  done
+  return 1
+}
+
 load_modules() {
-  local lines
-  [ -f "$SETUP_DOC" ] || die "missing $SETUP_DOC (it holds the module names for this cluster)"
-  lines="$(sed -n '/MODULES:BEGIN/,/MODULES:END/p' "$SETUP_DOC" | sed -n 's/^[[:space:]]*\(module [^#]*\)$/\1/p')"
-  if [ -z "$lines" ]; then
-    die "no 'module load ...' lines found between MODULES:BEGIN and MODULES:END in $SETUP_DOC.
-Run 'module avail' on a login node and record the real names there. Do not guess them."
+  local names name
+  names="$(scc_list modules)"
+  if [ -z "$names" ]; then
+    die "configs/scc.yaml has an empty 'modules:' list.
+Run 'bash scripts/00_setup.sh --detect-modules' on a login node to fill it in."
   fi
-  if printf '%s' "$lines" | grep -q 'TODO'; then
-    die "the MODULES block in $SETUP_DOC still contains TODO.
-Run 'module avail' on a login node and record the real module names."
+  if printf '%s' "$names" | grep -q 'TODO'; then
+    die "configs/scc.yaml 'modules:' still contains TODO.
+Run 'bash scripts/00_setup.sh --detect-modules' on a login node to fill it in."
   fi
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    log "module: $line"
-    # shellcheck disable=SC2086
-    eval "$line"
-  done <<< "$lines"
+  ensure_module_cmd || die "no 'module' command on this node, so $(printf '%s' "$names" | tr '\n' ' ')
+cannot be loaded. Job scripts must start with '#!/bin/bash -l'."
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    # A failed load is fatal: carrying on would build or activate against the wrong Python
+    # and fail much later, somewhere that does not name the cause.
+    module load "$name" || die "module load $name failed. Check the name with 'module avail' on a
+login node, then rerun 'bash scripts/00_setup.sh --detect-modules'."
+    log "module: $name"
+  done <<< "$names"
 }
 
 setup_env() {

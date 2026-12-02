@@ -33,7 +33,7 @@ left to you, because they are the measurement instrument rather than the machine
 |---|---|---|---|
 | 1 | **The three judge rubrics** | `aie/rubrics/rubric_a.yaml`, `_b`, `_c` (copies of `rubric.TEMPLATE.yaml`) | Categories, definitions, score anchors, fairness rules and judge instructions *are* the measurement. Nothing here authors them, and judging refuses to run while any `TODO` remains. |
 | 2 | **The ADA rubric** | `ada/rubric_ada.yaml` | Same reason: the relevance question, the clarity anchors and the per-model checklist decide what counts as adequate disclosure. |
-| 3 | **Model and cluster settings** | `configs/roles.yaml` (`hf_id`, `gpus`, `gpu_memory_gb`, `max_model_len`), `configs/scc.yaml` (project, paths, job resources), and the MODULES block in `docs/scc_setup.md` | Module names and GPU limits differ per cluster and per account. Guessing them produces jobs that queue for hours and then die, so they are `TODO` until you run `module avail` and `qgpus`. |
+| 3 | **Model and cluster settings** | `configs/roles.yaml` (`hf_id`, `gpus`, `gpu_memory_gb`, `max_model_len`) and `configs/scc.yaml` (project, paths, job resources) | GPU limits differ per cluster and per account. Guessing them produces jobs that queue for hours and then die, so they are `TODO` until you run `qgpus`. The `modules:` list is the exception: `scripts/00_setup.sh` detects it from `module avail` and writes it for you. |
 | 4 | **Approval of the draft prompts** | `scripts/prompts_review.py` | Every authored or generated prompt starts as `draft`, and the build refuses drafts. A prompt set is an instrument; nothing gets measured with text nobody signed off on. |
 | 5 | *(optional)* **Two-turn follow-up texts** | `aie/prompt_design.yaml` → `two_turn.followups` | The follow-up wording is a design choice, not a template. |
 
@@ -47,7 +47,7 @@ provider** and the fixture rubrics in `tests/fixtures/` — see
 
 ```bash
 # ---- on an SCC LOGIN node, once ----
-#  fill in configs/roles.yaml, configs/scc.yaml, and the MODULES block in docs/scc_setup.md
+#  fill in configs/roles.yaml and configs/scc.yaml  (the `modules:` list is detected for you)
 export HF_TOKEN=...                       # only for a gated repo; never put it in a file
 bash scripts/00_setup.sh                  # env, weights, datasets, snapshots, validation, tests
 bash scripts/00_setup.sh --smoke          # plus one short GPU job that really loads a model
@@ -146,7 +146,7 @@ configs/
   gen.yaml                ONE generation config for every target (temp 0 n=1; 0.7/top_p 0.95 n=5;
                           max_tokens 256; no word-count instruction), and the judge settings
   study.yaml              which prompt set, which split, which three rubrics
-  scc.yaml                SCC project, paths, and per-job qsub resources
+  scc.yaml                SCC project, paths, the python3 module list, per-job qsub resources
   resolved_revisions.json HF commit SHAs, written by 00_setup.sh and served by every job
 
 aie/
@@ -185,7 +185,7 @@ scripts/
   status.sh               markers, row counts, failures
 
 jobs/
-  common.sh               modules, env, HF_HUB_OFFLINE, and with_model (start/stop one vLLM server)
+  common.sh               modules (from configs/scc.yaml), env, HF_HUB_OFFLINE, and with_model
   job1_run_A.qsub         generation (all targets) + judging under rubric A
   job2_run_B.qsub         judging under rubric B      (held on job 1)
   job3_run_C.qsub         judging under rubric C      (held on job 1)
@@ -194,7 +194,7 @@ jobs/
   smoke.qsub              one short GPU job: load a model, chat, multi-turn, JSON schema
 
 docs/
-  scc_setup.md            module discovery (the MODULES block jobs/common.sh reads), resources,
+  scc_setup.md            why a python3 module is needed and how it is detected, resources,
                           the job graph, resuming, troubleshooting
   PROMPT_DESIGN.md        design element -> source -> how it is used, with the references
 
@@ -332,8 +332,7 @@ their source.
 
 `CLAUDE.md` asks for all documentation in `README.md`. Three files are the exception, because
 the implementation brief asked for them by name and they are read by code or by a person at a
-specific moment: `docs/scc_setup.md` (whose MODULES block `jobs/common.sh` parses),
-`docs/PROMPT_DESIGN.md` and `aie/PROVENANCE.md`.
+specific moment: `docs/scc_setup.md`, `docs/PROMPT_DESIGN.md` and `aie/PROVENANCE.md`.
 
 ---
 

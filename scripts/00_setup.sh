@@ -7,6 +7,7 @@
 #   bash scripts/00_setup.sh --allow-todo    # report remaining TODOs as warnings, not failures
 #   bash scripts/00_setup.sh --smoke         # also submit a short GPU job that really loads a model
 #   bash scripts/00_setup.sh --skip-download # checks only; no weights or datasets are fetched
+#   bash scripts/00_setup.sh --detect-modules # re-detect the python3 module and rewrite scc.yaml
 #
 # It is idempotent: anything already in place is reported as such and left alone.
 #
@@ -15,6 +16,10 @@
 # script must not do heavy work itself -- it downloads, validates, and runs the offline unit
 # tests, and nothing else. Model inference happens only inside a submitted job.
 #
+# It also fills in the `modules:` list in configs/scc.yaml: `module avail` is only available
+# here, so the newest python3 module that vLLM has wheels for is detected and written once,
+# and every job then loads exactly that one.
+#
 # Output: a PASS/FAIL table, runs/env_report.txt, and a .setup_ok marker holding the hash of
 # the configs it validated. Exits non-zero if anything FAILED.
 
@@ -22,15 +27,16 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-FORCE=0; ALLOW_TODO=0; SMOKE=0; SKIP_DOWNLOAD=0; VERIFY_ONLY=0
+FORCE=0; ALLOW_TODO=0; SMOKE=0; SKIP_DOWNLOAD=0; VERIFY_ONLY=0; DETECT_MODULES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --force) FORCE=1; shift ;;
     --allow-todo) ALLOW_TODO=1; shift ;;
     --smoke) SMOKE=1; shift ;;
     --skip-download) SKIP_DOWNLOAD=1; shift ;;
+    --detect-modules) DETECT_MODULES=1; shift ;;
     --verify-marker) VERIFY_ONLY=1; shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -94,36 +100,132 @@ if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
   record WARN "login node GPUs" "a GPU is visible here. Do NOT run inference on a login node; use qsub."
 fi
 
-if command -v module >/dev/null 2>&1 || [ -n "${MODULESHOME:-}" ]; then
-  record PASS modules "module command available"
-  echo "--- module avail (python / cuda / gcc highlights) ---" >> "$REPORT.tmp"
-  (module avail 2>&1 | tr -s ' ' '\n' | grep -Ei '^(python3?|cuda|gcc|cudnn|miniconda|anaconda)/' | sort -u | head -40) \
-    >> "$REPORT.tmp" 2>/dev/null || true
-  AVAIL_COUNT=$(grep -Eci '^(python3?|cuda|gcc|cudnn|miniconda|anaconda)/' "$REPORT.tmp" 2>/dev/null || echo 0)
-  record info "module avail" "$AVAIL_COUNT candidate module(s) recorded in runs/env_report.txt"
-else
-  record WARN modules "no module command here; record the real names in docs/scc_setup.md on the SCC"
-fi
-
-MOD_LINES="$(sed -n '/MODULES:BEGIN/,/MODULES:END/p' docs/scc_setup.md 2>/dev/null | sed -n 's/^[[:space:]]*\(module [^#]*\)$/\1/p')"
-if [ -z "$MOD_LINES" ]; then
-  record FAIL "module block" "docs/scc_setup.md has no 'module load ...' lines between MODULES:BEGIN/END"
-elif printf '%s' "$MOD_LINES" | grep -q TODO; then
-  if [ "$ALLOW_TODO" -eq 1 ]; then
-    record WARN "module block" "docs/scc_setup.md MODULES block still has TODO (--allow-todo)"
-  else
-    record FAIL "module block" "docs/scc_setup.md MODULES block still has TODO. Run 'module avail' and record the real names."
-  fi
-else
-  record PASS "module block" "$(printf '%s' "$MOD_LINES" | tr '\n' ';')"
-fi
-
-# One top-level scalar from configs/scc.yaml, read without Python (the environment may not
-# exist yet at this point). Same helper as jobs/common.sh.
+# configs/scc.yaml is read without Python here: the environment does not exist yet, and the
+# python on PATH before the module is loaded is the system 2.7.5. Same two helpers as
+# jobs/common.sh.
 scc_value() {
   sed -n "s/^$1:[[:space:]]*//p" configs/scc.yaml | head -1 \
     | sed -e 's/[[:space:]]*#.*$//' -e 's/^["'"'"']//' -e 's/["'"'"']$//'
 }
+scc_list() {
+  sed -n "/^$1:[[:space:]]*\$/,/^[^[:space:]#-]/p" configs/scc.yaml \
+    | sed -n 's/^[[:space:]]*-[[:space:]]*//p' \
+    | sed -e 's/[[:space:]]*#.*$//' -e 's/[[:space:]]*$//' \
+          -e 's/^["'"'"']//' -e 's/["'"'"']$//' -e '/^$/d'
+}
+
+# ---------------------------------------------------------------- environment modules
+#
+# A python3 module IS needed: without one the python on PATH is 2.7.5, "intended for system
+# usage only" (BU RCS), and a virtualenv is permanently bound to the interpreter that built
+# it. A cuda module is NOT needed: the vLLM wheel from PyPI depends on the nvidia-*-cu12
+# packages and links its own libcudart, so only the compute node's driver matters. Load one
+# here only if you build vLLM or flash-attn from source.
+PY_MIN_MINOR=9
+PY_MAX_MINOR=12     # the CPython minor versions vLLM publishes wheels for
+
+# `module` is a shell function from /etc/profile.d; a non-login shell can inherit MODULESHOME
+# without it, so the function is sourced back rather than assumed.
+ensure_module_cmd() {
+  if command -v module >/dev/null 2>&1; then return 0; fi
+  local init
+  for init in "${MODULESHOME:-}/init/bash" "${MODULESHOME:-}/init/profile.sh" \
+              /etc/profile.d/modules.sh /usr/share/Modules/init/bash; do
+    [ -r "$init" ] || continue
+    # Every branch is spelled out with `if`: the last command of a `&&` list is still subject
+    # to `set -e`, so a sourced-but-still-missing `module` would kill the job here instead of
+    # reaching the explicit `return 1`.
+    # shellcheck disable=SC1090
+    . "$init" 2>/dev/null || true
+    if command -v module >/dev/null 2>&1; then return 0; fi
+  done
+  return 1
+}
+
+python_module_candidates() {
+  # -t is the terse one-per-line listing; the tr also copes with a multi-column fallback.
+  module -t avail python3 2>&1 \
+    | tr -s ' \t' '\n' \
+    | sed -e 's/(default)//' -e 's/:$//' \
+    | grep -E '^python3/[0-9]+\.[0-9]+' | sort -u
+}
+
+pick_python_module() {   # newest python3/3.x in [PY_MIN_MINOR, PY_MAX_MINOR]
+  python_module_candidates \
+    | awk -F'[/.]' -v lo="$PY_MIN_MINOR" -v hi="$PY_MAX_MINOR" '$2 == 3 && $3 >= lo && $3 <= hi' \
+    | sort -V | tail -1
+}
+
+write_modules() {   # write_modules <name> ... -> rewrite the `modules:` list in configs/scc.yaml
+  local tmp="configs/scc.yaml.tmp.$$"
+  awk -v mods="$*" '
+    /^modules:/ { print; n = split(mods, a, " "); for (i = 1; i <= n; i++) print "  - " a[i]; inb = 1; next }
+    inb && /^[ \t]*-/ { next }              # drop the previous entries
+    inb && /^[^ \t#]/ { inb = 0 }           # the next top-level key ends the block
+    { print }
+  ' configs/scc.yaml > "$tmp" && mv "$tmp" configs/scc.yaml
+}
+
+HAVE_MODULE_CMD=0
+if ensure_module_cmd; then
+  HAVE_MODULE_CMD=1
+  record PASS modules "module command available"
+  { echo "--- module -t avail python3 ---"; python_module_candidates; } >> "$REPORT.tmp" 2>/dev/null || true
+else
+  record WARN modules "no module command here -- this does not look like an SCC login node, so the \
+python3 module cannot be detected or loaded"
+fi
+
+MODULE_NAMES="$(scc_list modules)"
+NEED_DETECT=0
+if [ "$DETECT_MODULES" -eq 1 ]; then
+  NEED_DETECT=1
+elif [ -z "$MODULE_NAMES" ] || printf '%s' "$MODULE_NAMES" | grep -q TODO; then
+  NEED_DETECT=1
+fi
+
+if [ "$NEED_DETECT" -eq 1 ] && [ "$HAVE_MODULE_CMD" -eq 1 ]; then
+  PICKED="$(pick_python_module)"
+  if [ -n "$PICKED" ]; then
+    if write_modules "$PICKED"; then
+      MODULE_NAMES="$(scc_list modules)"
+      record PASS "module detection" "wrote '$PICKED' to configs/scc.yaml modules: (newest python3 \
+in 3.$PY_MIN_MINOR-3.$PY_MAX_MINOR, which is what vLLM ships wheels for)"
+    else
+      record FAIL "module detection" "could not rewrite the modules: list in configs/scc.yaml"
+    fi
+  else
+    record FAIL "module detection" "'module avail python3' offered no python3/3.$PY_MIN_MINOR-3.$PY_MAX_MINOR; \
+candidates are in runs/env_report.txt. Pick one by hand and put it in configs/scc.yaml modules:"
+  fi
+fi
+
+if [ -z "$MODULE_NAMES" ] || printf '%s' "$MODULE_NAMES" | grep -q TODO; then
+  if [ "$ALLOW_TODO" -eq 1 ]; then
+    record WARN "modules list" "configs/scc.yaml modules: is still TODO (--allow-todo)"
+  else
+    record FAIL "modules list" "configs/scc.yaml modules: is still TODO and could not be detected here. \
+Run this script on an SCC login node, or fill it in from 'module avail python3'."
+  fi
+elif [ "$HAVE_MODULE_CMD" -eq 1 ]; then
+  # Loaded here, not just validated: the virtualenv below must be built against the same
+  # interpreter the jobs will use. A failed load is a FAIL, never a warning -- it would
+  # otherwise silently build the environment against the system python.
+  MOD_FAILED=0
+  while IFS= read -r m; do
+    [ -n "$m" ] || continue
+    if module load "$m" >/dev/null 2>&1; then
+      record PASS "module load" "$m"
+    else
+      record FAIL "module load" "module load $m failed. Check the name against 'module avail python3' \
+and rerun with --detect-modules."
+      MOD_FAILED=1
+    fi
+  done <<< "$MODULE_NAMES"
+  [ "$MOD_FAILED" -eq 0 ] && record info "python after modules" "$(command -v python3) ($(python3 -V 2>&1))"
+else
+  record WARN "modules list" "$(printf '%s' "$MODULE_NAMES" | tr '\n' ' ') -- recorded but not loaded (no module command here)"
+fi
 
 ENV_DIR="$(scc_value env_dir)"
 HF_HOME_CFG="$(scc_value hf_home)"
@@ -167,14 +269,12 @@ if [ -n "$ENV_DIR" ] && [ "$ENV_DIR" != "TODO" ]; then
     rm -rf "$ENV_DIR"
   fi
   if [ ! -f "$ENV_DIR/bin/activate" ]; then
-    # Modules must be loaded first, so the virtualenv is built against the Python the jobs use.
-    if [ -n "$MOD_LINES" ] && ! printf '%s' "$MOD_LINES" | grep -q TODO; then
-      while IFS= read -r line; do [ -n "$line" ] && eval "$line" || true; done <<< "$MOD_LINES"
-    fi
+    # The modules from configs/scc.yaml were loaded in section 1, so "$BOOT_PY" is now the
+    # module's interpreter and the virtualenv is bound to the one the jobs will use.
     if "$BOOT_PY" -m venv "$ENV_DIR" >/dev/null 2>&1; then
-      record PASS "env create" "created $ENV_DIR"
+      record PASS "env create" "created $ENV_DIR with $("$BOOT_PY" -V 2>&1)"
     else
-      record FAIL "env create" "python -m venv $ENV_DIR failed (is the python module loaded?)"
+      record FAIL "env create" "python -m venv $ENV_DIR failed (is the python3 module loaded? see section 1)"
     fi
   else
     record PASS "env create" "already present at $ENV_DIR"
