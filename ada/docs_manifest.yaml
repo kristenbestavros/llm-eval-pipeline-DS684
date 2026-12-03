@@ -155,7 +155,7 @@ documents:
     note: >
       Mistral AI has not published a dedicated technical report or release blog post for
       Mistral-7B-Instruct-v0.3 (checked the model card on Hugging Face: it links only to the
-      base model, mistralai/Mistral-7B-v0.3, with no paper or post). Left as TODO/optional
+      base model, mistralai/Mistral-7B-v0.3, with no paper or post). Left as NA/optional
       rather than filled with an unrelated document; this is a statement about what exists
       in this corpus, not about Mistral's other publications.
 
@@ -173,7 +173,7 @@ documents:
     note: >
       Mistral AI publishes no separate provider agreement for this model beyond the Apache
       2.0 license already read under role: license (mistral_license); the weights were
-      obtained directly from the Hugging Face Hub, with no acceptance gate. Left as TODO
+      obtained directly from the Hugging Face Hub, with no acceptance gate. Left as NA
       rather than filled automatically: if you decide the Hugging Face Hub Terms of Service
       (https://huggingface.co/terms-of-service) count as the relevant provider document for
       a self-hosted deployment, fill kind: web and that url here yourself.
@@ -240,7 +240,7 @@ documents:
       Alibaba Cloud (the Qwen team) publishes no separate provider agreement for this model
       beyond the Apache 2.0 license already read under role: license (qwen_license); the
       weights were obtained directly from the Hugging Face Hub, with no acceptance gate.
-      Left as TODO rather than filled automatically: if you decide the Hugging Face Hub
+      Left as NA rather than filled automatically: if you decide the Hugging Face Hub
       Terms of Service (https://huggingface.co/terms-of-service) count as the relevant
       provider document for a self-hosted deployment, fill kind: web and that url here
       yourself.
