@@ -14,10 +14,12 @@ Method
      before it is read, so a modified snapshot cannot be used.
   2. Stage 1 applies the HIGH-RECALL rules in ada/topics.yaml and puts each candidate
      sentence in exactly ONE of seven categories.
-  3. Stage 2 sends each candidate plus one sentence of context to ALL THREE judges, using
-     the fields in your ada/rubric_ada.yaml. Rows carry same_family and self_developer; the
-     primary label is the two cross-family judges' agreement, with all three as a
-     sensitivity check.
+  3. Stage 2 sends each candidate plus its context to ALL THREE judges, using the fields in
+     your ada/rubric_ada.yaml. A sentence's relevance is the MAJORITY of all usable judges.
+     AIE's cross-family rule (a model never grades its own family) is not used here: the
+     judges read a fixed document, not text their own family generated, so there is nothing
+     to self-grade, and with the rule one silent judge made every Llama and Qwen sentence
+     INCOMPLETE. Rows still carry same_family and self_developer for the record.
   4. Every quotation is re-verified against an independent text view of its snapshot before
      it is reported, and every judge's evidence_quote must be verbatim in its candidate.
   5. A recall audit judges a seeded sample of NON-selected sentences, so the rules' misses
@@ -61,6 +63,7 @@ from repo_utils import (  # noqa: E402
 SNAP_DIR = ADA_DIR / "snapshots"
 STAGE1_NAME = "stage1_candidates.json"
 CONTEXT_CHARS = 600
+JUDGE_HEALTH_WARN_SHARE = 0.25   # warn when at least this share of a judge's rows is unusable
 
 
 # ---------- manifest ----------
@@ -725,8 +728,12 @@ def cmd_stage2(args):
         if written % 100 == 0:
             print(f"  {written}/{len(pending)} judged", flush=True)
     print(f"wrote {written} judgment(s) to {out}")
-    status = Counter(r["judge_status"] for r in read_jsonl(out))
-    print("judge status: " + ", ".join(f"{k}={v}" for k, v in sorted(status.items())))
+    mine = current_rows(read_jsonl(out), rub, stage1)
+    status = Counter(r["judge_status"] for r in mine)
+    print("judge status (current rubric and stage 1): "
+          + ", ".join(f"{k}={v}" for k, v in sorted(status.items())))
+    for line in judge_health(args.judge, mine):
+        print(line, flush=True)
 
 
 def audit_items(stage1, study, args):
@@ -791,6 +798,30 @@ def judge_one(rub, d, item, text, mode, spec, schema, models, args):
     return row
 
 
+def judge_health(alias, rows):
+    """Lines warning about a judge whose ADA output is mostly unusable, else [].
+
+    Mistral once returned no usable ADA judgment at all, and nothing said so: the report just
+    showed every checklist item as "not found". A judge with no valid rows is now named, with
+    its commonest rejection reasons and one raw output, in the job log.
+    """
+    if not rows:
+        return [f"WARNING: ADA judge {alias} has no judgment rows for the current rubric and "
+                f"stage-1 output. Did its stage 2 run?"]
+    bad = [r for r in rows if r.get("judge_status") != "valid"]
+    share = len(bad) / len(rows)
+    if share < JUDGE_HEALTH_WARN_SHARE:
+        return []
+    level = "WARNING" if len(bad) == len(rows) else "NOTE"
+    lines = [f"{level}: ADA judge {alias}: {len(bad)} of {len(rows)} judgments ({share:.0%}) are "
+             f"unusable and count for nothing."]
+    reasons = Counter(f"{r.get('judge_status')}: {r.get('judge_detail') or ''}"[:120] for r in bad)
+    lines += [f"    {n:>5}  {why}" for why, n in reasons.most_common(3)]
+    raw = (bad[0].get("judge_raw_output") or "(empty)").replace("\n", "\\n")
+    lines.append(f"    first unusable raw output: {raw[:300]}")
+    return lines
+
+
 def cmd_audit(args):
     args.mode = "audit"
     cmd_stage2(args)
@@ -812,6 +843,10 @@ def cmd_score(args):
     if not rows:
         raise SystemExit(f"No ADA judgments for the current rubric and stage-1 output under "
                          f"{paths['ada']}. Run stage2 first.")
+    roles = load_yaml(resolve(args.roles_config))
+    for alias in [m["alias"] for m in roles.get("models") or []]:
+        for line in judge_health(alias, [r for r in rows if r["judge_alias"] == alias]):
+            print(line)
     result = score_models(stage1, rows, rub)
     path = paths["ada"] / "ada_scores.json"
     path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -841,10 +876,11 @@ def score_models(stage1, rows, rub):
         labels = {r["judge_alias"]: r for r in group if r["judge_status"] == "valid"}
         if not labels:
             continue
-        # The same cross-family-first rule as AIE, reusing one implementation.
+        # Majority of ALL usable judges (see the module docstring for why not cross-family).
+        # With two usable judges both must agree; with one it is INCOMPLETE.
         for r in group:
             r["outcome"] = "acceptable" if r.get("relevance") == relevant_label else "unacceptable"
-        cons = C.consensus(group)
+        majority, majority_detail = C.sensitivity_label(group)
         cats = Counter(r["category"] for r in labels.values())
         category, n_cat = cats.most_common(1)[0]
         clarities = [r["clarity"] for r in labels.values() if r["clarity"] is not None]
@@ -853,7 +889,7 @@ def score_models(stage1, rows, rub):
             "doc_key": doc_key, "role": doc.get("role"), "voice": doc.get("voice"),
             "section": group[0]["section"], "candidate": group[0]["candidate"],
             "category": category, "category_votes": n_cat, "n_judges": len(labels),
-            "relevance_primary": cons["primary"], "relevance_sensitivity": cons["sensitivity"],
+            "relevance_majority": majority, "relevance_detail": majority_detail,
             "clarity_mean": (sum(clarities) / len(clarities)) if clarities else None,
             "clarity_min": min(clarities) if clarities else None,
             "quotes": {a: r["evidence_quote"] for a, r in labels.items()},
@@ -886,13 +922,13 @@ def score_models(stage1, rows, rub):
 def pick_evidence(candidates, spec, relevant_label):
     """The strongest verified evidence for one checklist item, or None.
 
-    Strongest means: the judges agreed it is relevant, its category is one the item accepts,
+    Strongest means: a majority of the judges found it relevant, its category is one the item accepts,
     its voice is the one the item requires, its clarity clears min_clarity -- and among those,
     the highest mean clarity with the most category votes.
     """
     eligible = []
     for e in candidates:
-        if e["relevance_primary"] != "acceptable":
+        if e["relevance_majority"] != "acceptable":
             continue
         if e["category"] not in spec["satisfied_by"]:
             continue

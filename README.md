@@ -165,6 +165,15 @@ candidate sentences with keyword rules. Stage 2 has the three judges decide, usi
 how clearly it is put. A recall audit judges a sample of the sentences stage 1 did **not**
 select, so its misses are estimated rather than assumed to be zero.
 
+**ADA uses a majority of all three judges, not the cross-family rule above.** That rule keeps
+a model from grading its own family's output; ADA judges read a fixed document that no judge
+wrote, so there is nothing to self-grade. A sentence counts as relevant when most of the
+judges that returned a usable answer say so. With only two usable answers, both must agree;
+with one, it is `INCOMPLETE`. Under the cross-family rule, Mistral's unusable output left
+every Llama and Qwen sentence `INCOMPLETE`, and the checklist read "not found" for every
+model. Stage 2 and scoring now print a `WARNING` naming any judge whose ADA output is all
+unusable (a `NOTE` from 25%), with its commonest rejection reasons and one raw output.
+
 Both stages were narrowed after the first run (rubric v1.1). In that run, most of the 164
 candidates had nothing to do with the indicator: training data, "we believe", licence terms,
 "cannot" in any sense. The judges marked many of them relevant anyway.

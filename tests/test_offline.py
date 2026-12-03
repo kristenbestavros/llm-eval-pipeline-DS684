@@ -937,13 +937,13 @@ class AdaDisclosure(unittest.TestCase):
         spec = next(i for i in rub.checklist if i["id"] == "deployer_disclosure_duty")
         good = {"doc_key": "d", "role": "license", "voice": "users", "section": "s",
                 "candidate": "x", "category": "deployer_obligation", "category_votes": 3,
-                "n_judges": 3, "relevance_primary": "acceptable",
-                "relevance_sensitivity": "acceptable", "clarity_mean": 3.0, "clarity_min": 3,
+                "n_judges": 3, "relevance_majority": "acceptable",
+                "relevance_detail": "3 of 3 judges", "clarity_mean": 3.0, "clarity_min": 3,
                 "quotes": {}}
         self.assertIsNotNone(self.ad.pick_evidence([good], spec, "relevant"))
         # a judged-irrelevant sentence cannot satisfy anything
         self.assertIsNone(self.ad.pick_evidence(
-            [{**good, "relevance_primary": "unacceptable"}], spec, "relevant"))
+            [{**good, "relevance_majority": "unacceptable"}], spec, "relevant"))
         # nor one from a document in the wrong voice
         self.assertIsNone(self.ad.pick_evidence([{**good, "voice": "developer"}], spec, "relevant"))
         # nor one in a category the item does not accept
@@ -953,6 +953,47 @@ class AdaDisclosure(unittest.TestCase):
         self.assertIsNone(self.ad.pick_evidence(
             [{**good, "voice": "developer", "category": "model_behavior", "clarity_min": 1}],
             floored, "relevant"))
+
+    def ada_rows(self, statuses_and_votes):
+        """Judgment rows for one users-voice candidate in a Llama document."""
+        rows = []
+        for alias, status, relevance in statuses_and_votes:
+            rows.append({"mode": "candidate", "doc_key": "llama_use_policy", "candidate_sha256": "c1",
+                         "judge_alias": alias, "judge_status": status, "relevance": relevance,
+                         "category": "user_restriction", "clarity": 4, "evidence_quote": "human-generated",
+                         "section": "Prohibited Uses, item 18", "candidate": "x",
+                         "same_family": alias == "llama", "judge_detail": "judge output is not JSON",
+                         "judge_raw_output": '{"explanation": "'})
+        return rows
+
+    def test_ada_relevance_is_a_majority_of_all_judges(self):
+        """A static document has no self-grading risk, so the same-family judge counts. Under
+        the old cross-family rule a silent Mistral made every Llama sentence INCOMPLETE."""
+        import rubric
+        rub = rubric.load_ada_rubric(RUBRIC_ADA)
+        stage1 = {"documents": [{"doc_key": "llama_use_policy", "model": "llama",
+                                 "role": "license", "voice": "users"}],
+                  "not_available": []}
+        silent_mistral = self.ada_rows([("llama", "valid", "relevant"),
+                                        ("qwen", "valid", "relevant"),
+                                        ("mistral", "invalid_output", None)])
+        items = {i["id"]: i for i in self.ad.score_models(stage1, silent_mistral, rub)["models"]["llama"]["items"]}
+        self.assertTrue(items["deployer_disclosure_duty"]["met"])
+        self.assertEqual(items["deployer_disclosure_duty"]["evidence"]["relevance_majority"], "acceptable")
+        # two usable judges that disagree are no majority
+        split = self.ada_rows([("llama", "valid", "relevant"), ("qwen", "valid", "not_relevant"),
+                               ("mistral", "invalid_output", None)])
+        items = {i["id"]: i for i in self.ad.score_models(stage1, split, rub)["models"]["llama"]["items"]}
+        self.assertFalse(items["deployer_disclosure_duty"]["met"])
+
+    def test_a_judge_with_no_usable_ada_output_is_named(self):
+        rows = self.ada_rows([("mistral", "invalid_output", None)] * 4)
+        lines = self.ad.judge_health("mistral", rows)
+        self.assertTrue(lines[0].startswith("WARNING: ADA judge mistral: 4 of 4"))
+        self.assertIn("judge output is not JSON", "\n".join(lines))
+        self.assertIn("first unusable raw output", lines[-1])
+        self.assertEqual(self.ad.judge_health("llama", self.ada_rows([("llama", "valid", "relevant")])), [])
+        self.assertIn("no judgment rows", self.ad.judge_health("qwen", [])[0])
 
 
 class SubmitAll(unittest.TestCase):
