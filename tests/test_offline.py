@@ -99,7 +99,7 @@ class VllmProvider(unittest.TestCase):
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                if self.path.endswith("/tokenize"):
+                if self.path == "/tokenize":            # root, as vLLM serves it
                     # vLLM applies the chat template here, which is how the rendered-prompt
                     # hash on each row is produced.
                     seen["tokenize"] = body
@@ -112,8 +112,11 @@ class VllmProvider(unittest.TestCase):
                      "finish_reason": reason}], "usage": {"total_tokens": 7}})
 
             def do_GET(self):
-                if self.path.endswith("/version"):
+                if self.path == "/version":             # root, as vLLM serves it
                     return self.reply({"version": "0.0.0-test"})
+                if self.path in ("/v1/version", "/v1/tokenize"):
+                    self.send_response(404); self.end_headers()
+                    return
                 self.reply({"data": [{"id": "alias-x"}]})
 
             def log_message(self, *a):
@@ -147,11 +150,12 @@ class VllmProvider(unittest.TestCase):
         class H(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                if "response_format" in body:
-                    tried.append("response_format")
-                    self.send_response(400); self.send_header("Content-Length", "2")
-                    self.end_headers(); self.wfile.write(b"no")
-                    return
+                for field in ("response_format", "structured_outputs"):
+                    if field in body:
+                        tried.append(field)
+                        self.send_response(400); self.send_header("Content-Length", "2")
+                        self.end_headers(); self.wfile.write(b"no")
+                        return
                 if "guided_json" in body:
                     tried.append("guided_json")
                     out = json.dumps({"model": "m", "choices": [
@@ -169,8 +173,37 @@ class VllmProvider(unittest.TestCase):
         r = model_clients.chat("vllm:m", "S", "U", json_schema={"type": "object"},
                                vllm_base_url=base)
         self.assertEqual(r.status, "ok")
-        self.assertEqual(tried, ["response_format", "guided_json"])
+        self.assertEqual(tried, ["response_format", "structured_outputs", "guided_json"])
         self.assertEqual(r.meta["structured_output"], "guided_json")
+
+    def test_a_plain_call_does_not_stop_later_calls_trying_the_schema(self):
+        """The smoke test's first call has no schema. That must not make the JSON call that
+        follows skip straight to prompt_only."""
+        tried = []
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path.endswith("/chat/completions"):
+                    tried.append("response_format" if "response_format" in body else "plain")
+                out = json.dumps({"model": "m", "choices": [
+                    {"message": {"content": '{"ok": 1}'}, "finish_reason": "stop"}]}).encode()
+                self.send_response(200); self.send_header("Content-Length", str(len(out)))
+                self.end_headers(); self.wfile.write(out)
+
+            def do_GET(self):
+                self.send_response(404); self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        base = self.serve(H)
+        model_clients._vllm_mode.pop(base.rstrip("/"), None)
+        plain = model_clients.chat("vllm:m", "S", "U", vllm_base_url=base)
+        self.assertEqual(plain.meta["structured_output"], "prompt_only")
+        j = model_clients.chat("vllm:m", "S", "U", json_schema={"type": "object"}, vllm_base_url=base)
+        self.assertEqual(j.meta["structured_output"], "response_format_json_schema")
+        self.assertEqual(tried[-1], "response_format")
 
     def test_refused_connection_becomes_api_error_not_a_response(self):
         """A server that never comes up must produce api_error, never an empty 'response'."""

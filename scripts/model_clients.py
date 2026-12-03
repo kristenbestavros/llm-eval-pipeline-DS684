@@ -202,7 +202,8 @@ VLLM_TIMEOUT_S = float(os.environ.get("VLLM_TIMEOUT_S", "600"))
 
 # Tried in order; see the comment above. "json_object" and "prompt_only" do not enforce
 # the schema, so the caller's validation is what rejects a malformed judgment.
-VLLM_STRUCTURED_MODES = ("response_format_json_schema", "guided_json", "response_format_json_object", "prompt_only")
+VLLM_STRUCTURED_MODES = ("response_format_json_schema", "structured_outputs", "guided_json",
+                         "response_format_json_object", "prompt_only")
 _vllm_mode = {}            # base_url -> the mode that server accepted
 _vllm_mode_lock = threading.Lock()
 
@@ -212,11 +213,19 @@ def resolve_vllm_url(explicit=None):
     return (explicit or os.environ.get("VLLM_BASE_URL") or DEFAULT_VLLM_BASE_URL).rstrip("/")
 
 
+def server_root(base):
+    """vLLM serves /version and /tokenize at the server root, not under /v1."""
+    return base[:-3] if base.endswith("/v1") else base
+
+
 def vllm_structured_payload(mode, json_schema):
     """The request fields that ask for JSON-schema-constrained output in one vLLM dialect."""
     if mode == "response_format_json_schema":
         return {"response_format": {"type": "json_schema",
                                     "json_schema": {"name": "judgment", "schema": json_schema, "strict": True}}}
+    if mode == "structured_outputs":
+        # Newer releases (which removed guided_json) take it under this field.
+        return {"structured_outputs": {"json": json_schema}}
     if mode == "guided_json":
         # Older releases accept guided decoding as extra body fields on the request.
         return {"guided_json": json_schema, "guided_decoding_backend": "outlines"}
@@ -261,8 +270,12 @@ def vllm_chat(model, *, messages, temperature, top_p, max_tokens, seed, json_sch
             continue                 # this release does not know this option; try the next dialect
         if resp.status_code != 200:
             return Result("api_error", detail=f"HTTP {resp.status_code}: {resp.text[:300]}")
-        with _vllm_mode_lock:
-            _vllm_mode[base] = mode
+        if json_schema:
+            # Remember only what a STRUCTURED request was accepted with. A plain call always
+            # "succeeds" as prompt_only, and caching that would stop every later judgment
+            # from even trying the schema options.
+            with _vllm_mode_lock:
+                _vllm_mode[base] = mode
         return vllm_result(resp, mode, base, messages, model)
     return Result("api_error", detail=f"vLLM rejected every structured-output option ({last_detail})")
 
@@ -318,7 +331,7 @@ def vllm_version(base):
     version = "unknown"
     try:
         import requests
-        r = requests.get(f"{base}/version", timeout=10)
+        r = requests.get(f"{server_root(base)}/version", timeout=10)
         if r.status_code == 200:
             version = r.json().get("version") or "unknown"
     except Exception:
@@ -336,7 +349,7 @@ def vllm_rendered_prompt_sha256(base, model, messages):
     """
     try:
         import requests
-        r = requests.post(f"{base}/tokenize",
+        r = requests.post(f"{server_root(base)}/tokenize",
                           json={"model": model, "messages": messages, "add_generation_prompt": True}, timeout=30)
         if r.status_code == 200:
             tokens = r.json().get("tokens")
