@@ -53,28 +53,28 @@ modules:
 jobs:
   run_A:
     name: "<study>_run_A"
-    h_rt: "4:00:00"
+    h_rt: "5:00:00"
     pe_omp: 4
     gpus: 1
     gpu_c: 8.0
     gpu_memory: 24G
   run_B:
     name: "<study>_run_B"
-    h_rt: "4:00:00"
+    h_rt: "5:00:00"
     pe_omp: 4
     gpus: 1
     gpu_c: 8.0
     gpu_memory: 24G
   run_C:
     name: "<study>_run_C"
-    h_rt: "4:00:00"
+    h_rt: "5:00:00"
     pe_omp: 4
     gpus: 1
     gpu_c: 8.0
     gpu_memory: 24G
   ada:
     name: "<study>_ada"
-    h_rt: "4:00:00"
+    h_rt: "5:00:00"
     pe_omp: 4
     gpus: 1
     gpu_c: 8.0
