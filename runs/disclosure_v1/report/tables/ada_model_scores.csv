@@ -1,0 +1,4 @@
+model,score,checklist items met,documents read
+llama,0.00 / 5.00,0/6,"llama_model_card, llama_provider_terms, llama_tech_report, llama_use_policy"
+mistral,0.00 / 5.00,0/6,"mistral_license, mistral_model_card"
+qwen,0.00 / 5.00,0/6,"qwen_license, qwen_model_card, qwen_tech_report"

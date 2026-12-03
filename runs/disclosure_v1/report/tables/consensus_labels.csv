@@ -1,0 +1,7 @@
+run,label,units,acceptable,unacceptable,not_applicable,DISPUTED,INCOMPLETE,disputed rate
+A,primary,2268,1130,79,0,683,376,30.1%
+A,sensitivity,2268,1838,241,0,119,70,5.2%
+B,primary,2268,852,541,0,274,601,12.1%
+B,sensitivity,2268,1265,766,0,120,117,5.3%
+C,primary,2268,799,583,0,292,594,12.9%
+C,sensitivity,2268,1154,819,0,152,143,6.7%

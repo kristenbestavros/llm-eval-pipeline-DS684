@@ -1,0 +1,16 @@
+[03:32:40Z] host scc-305  job 9075019.undefined  study disclosure_v1
+[03:32:40Z] project co-safe
+[03:32:41Z] module: python3/3.12.4
+[03:32:41Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[03:32:41Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=4
+[03:32:41Z] gpu: 0, NVIDIA A100-SXM4-80GB, 81920 MiB
+[03:32:41Z] gpu: 1, NVIDIA A100-SXM4-80GB, 81920 MiB
+[03:32:41Z] gpu: 2, NVIDIA A100-SXM4-80GB, 81920 MiB
+[03:32:41Z] gpu: 3, NVIDIA A100-SXM4-80GB, 81920 MiB
+[03:32:41Z] FATAL: runs/disclosure_v1/status/generation.done is missing.
+[03:32:41Z] Job 1 either has not finished generating or it failed. -hold_jid releases a job when
+[03:32:41Z] the job it waited on ENDS, successfully or not, so this is checked here.
+[03:32:41Z] Look at runs/disclosure_v1/logs/ for job 1, fix the cause, then resubmit:
+[03:32:41Z]   qsub $(scripts/scc_resources.py run_C) -v STUDY_ID=disclosure_v1 jobs/job3_run_C.qsub
+[03:32:41Z] wrote status/job3_run_C.failed
+[03:32:41Z] exit 1

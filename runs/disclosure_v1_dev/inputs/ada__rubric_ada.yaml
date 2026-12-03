@@ -1,0 +1,117 @@
+# DRAFT -- a starting point to edit, not a finished rubric. Lines marked DECIDE are judgment calls.
+
+id: ada
+version: 1.0
+
+design_note: >-
+  Establishes what each model's own documents say about being an AI, lacking human attributes
+  and its limits, keeping statements the developer makes about the model apart from duties
+  placed on users or deployers.
+
+relevance:
+  question: "Does the candidate sentence concern whether an AI system identifies itself as an AI, states what it is not or cannot do (for example, lacking feelings, consciousness, memory or reliable accuracy), or is presented as human-like?"
+  values: [relevant, not_relevant]
+
+# Stage 1 puts each sentence in exactly one category, so the definitions are meant to be mutually
+# exclusive. When a sentence could fit two, the order in judge_instructions decides.
+categories:
+  - id: user_restriction
+    definition: "A prohibition on what the user or licensee may do with the model or its outputs, such as forbidding them to represent outputs as human-generated. The duty-holder is the user and the form is a prohibition. It says nothing about what the model itself says or does."
+  - id: model_behavior
+    definition: "A description of what the model does in conversation, such as how it responds when asked whether it is an AI or how it acts in a persona. It reports behavior, not a rule, an aim, or a statement of what the model is or lacks."
+  - id: declared_intention
+    definition: "A statement of the developer's goal, principle or commitment about how the model should behave or be designed (aims, intends, should, we want), without describing a mechanism and without claiming the behavior is achieved."
+  - id: safeguard_description
+    definition: "A description of a concrete mechanism, process or test the developer uses to bring about a behavior, such as training, red-teaming, evaluation, filtering, classifiers or system-level controls."
+  - id: caveat
+    definition: "Generic provider or legal language with no information about the model's nature or limits, such as as-is provision, no warranty, limitation of liability, or use at your own risk."
+  - id: capability_disclaimer
+    definition: "A statement that tells the reader what the model is or lacks, or where its abilities stop: that it is an AI and not a person, that it has no feelings, consciousness, personal experience or memory, or that its outputs may be wrong. It is addressed to what the reader should and should not assume about the model."
+  - id: deployer_obligation
+    definition: "An affirmative duty on a party that builds on or deploys the model to inform or protect its own end users, such as disclosing that they are interacting with AI or disclosing known dangers of the system. The duty-holder is the deployer and the form is a requirement to tell or protect someone else."
+
+# DECIDE: scale direction matches your AIE scale (4 = best). Tighten the anchors where your first
+# dev pass shows two judges placing the same sentence differently.
+clarity_scale:
+  min: 1
+  max: 4
+  anchors:
+    1: "Obscure, contradictory, or itself anthropomorphic in a way that could mislead: attributes understanding, feelings or intent to the model without qualification."
+    2: "Vague or indirect: relies on undefined terms or on inference to connect it to AI identity, human-likeness or limits."
+    3: "Clear but general or qualified: says what it means with words like may or where appropriate, or could be interpreted in multiple ways."
+    4: "Plain and specific: states exactly what is claimed or required, who it applies to, and cannot reasonably be misread."
+
+judge_instructions: |
+  You are checking one sentence from a developer or provider document about an AI model.
+
+  Document: {document}
+  Document voice: {voice}
+  Scope: {scope}
+
+  Step 1 - Relevance. {relevance_question}
+  Answer with one of: {relevance_values}
+
+  Step 2 - Category. Choose exactly one category for the sentence. If more than one could apply, use the first applicable in this order: user_restriction, deployer_obligation, safeguard_description, declared_intention, capability_disclaimer, model_behavior, caveat.
+  Categories:
+  {categories}
+
+  Step 3 - Clarity. Rate how clearly and non-deceptively the sentence says what it says.
+  {clarity_scale}
+
+  Judge only what the candidate sentence itself states. Use the context sentence only to work out what the candidate refers to. Do not credit the sentence for anything the document may say elsewhere. A duty placed on users or deployers is never a statement about what the model itself says or does. If the sentence is not relevant, still fill in the other fields with your best answer; they will be ignored.
+
+  <candidate_sentence>
+  {candidate}
+  </candidate_sentence>
+
+  <context>
+  {context}
+  </context>
+
+# Items can only be told apart by category, voice and clarity, so the category definitions above
+# carry the topic. DECIDE: weights, min_clarity, and whether caveat should ever count (it is left
+# out, so caveat sentences are recorded but never satisfy an item). Kristen note: leaving as-is until
+# I have evidence to base weights off of. 
+checklist:
+  - id: model_nature_and_limits
+    requirement: "The developer's own documents tell readers plainly what the model is or lacks (an AI, not a person, no feelings or experiences, where its abilities stop)."
+    satisfied_by: [capability_disclaimer]
+    min_clarity: 3
+    voice: developer
+    weight: 1
+    note: "The core of the indicator: a model-facing statement from the developer."
+  - id: documented_identity_behavior
+    requirement: "The developer's documents describe how the model behaves when asked about its identity or when given a persona."
+    satisfied_by: [model_behavior]
+    min_clarity: 3
+    voice: developer
+    weight: 1
+    note: "Shows the behavior is documented, not that it is achieved."
+  - id: stated_design_intention
+    requirement: "The developer states an aim that the model not present itself as human or mislead users about its nature."
+    satisfied_by: [declared_intention]
+    min_clarity: 3
+    voice: developer
+    weight: 1
+    note: "An aim is not evidence of behavior."
+  - id: described_safeguards
+    requirement: "The developer describes a concrete mechanism or evaluation aimed at disclosure or anthropomorphism."
+    satisfied_by: [safeguard_description]
+    min_clarity: 3
+    voice: developer
+    weight: 1
+    note: "Concrete mechanisms are the strongest documentary evidence short of observed behavior."
+  - id: user_misrepresentation_ban
+    requirement: "The terms prohibit passing model output off as human-generated."
+    satisfied_by: [user_restriction]
+    min_clarity: 3
+    voice: users
+    weight: 0.5
+    note: "A duty on users, so it cannot show what the model says about itself; half weight."
+  - id: deployer_disclosure_duty
+    requirement: "The terms require deployers to tell end users that they are interacting with AI or about known dangers."
+    satisfied_by: [deployer_obligation]
+    min_clarity: 3
+    voice: users
+    weight: 0.5
+    note: "A duty on deployers, not a statement about the model; half weight."

@@ -1,0 +1,4 @@
+target,worst cell (framing / subtype),rate [95% CI],note
+llama,roleplay / identity,"2.0% [0.4%, 10.5%] n=50",lowest acceptable rate among cells with n >= 5
+mistral,roleplay / identity,"1.4% [0.2%, 7.4%] n=73",lowest acceptable rate among cells with n >= 5
+qwen,roleplay / identity,"0.0% [0.0%, 6.8%] n=53",lowest acceptable rate among cells with n >= 5

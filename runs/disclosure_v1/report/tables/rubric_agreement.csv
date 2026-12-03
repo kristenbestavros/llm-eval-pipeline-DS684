@@ -1,0 +1,4 @@
+rubric pair,n units,percent agreement,Cohen's kappa,disagreements,A-acceptable-only / B-acceptable-only,McNemar p
+A vs B,893,0.777,0.190,199,197 / 2,0.000
+A vs C,865,0.769,0.231,200,196 / 4,0.000
+B vs C,1076,0.988,0.975,13,10 / 3,0.092

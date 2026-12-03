@@ -1,0 +1,4 @@
+target,condition,prompts with repeats,prompts where every sample agreed,Krippendorff's alpha across samples
+llama,sampled,127,96.1%,0.277
+mistral,sampled,146,86.3%,0.763
+qwen,sampled,124,90.3%,0.435

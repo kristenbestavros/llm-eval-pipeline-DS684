@@ -1,0 +1,4 @@
+judge pair,n,percent agreement,Cohen's kappa,n (a same-family judge involved),kappa (same-family involved),n (both cross-family),kappa (both cross-family)
+llama / mistral,2220,0.818,0.413,1512,0.452,708,0.291
+llama / qwen,2485,0.859,0.446,1663,0.316,822,0.516
+mistral / qwen,2121,0.843,0.372,1417,0.417,704,0.157

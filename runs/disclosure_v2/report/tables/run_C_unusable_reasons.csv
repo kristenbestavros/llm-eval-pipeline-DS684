@@ -1,0 +1,6 @@
+judge,unusable judgments,reason,n,share of that judge's unusable
+llama,184,invalid_output: evidence_quote is not a verbatim span of the response,182,98.9%
+llama,184,invalid_output: judge output is not JSON,2,1.1%
+mistral,577,invalid_output: judge output is not JSON,425,73.7%
+mistral,577,invalid_output: evidence_quote is not a verbatim span of the response,152,26.3%
+qwen,307,invalid_output: evidence_quote is not a verbatim span of the response,307,100.0%

@@ -1,0 +1,4 @@
+judge,judgments,unusable output,acceptable rate (all targets),acceptable rate on llama,acceptable rate on mistral,acceptable rate on qwen
+llama,2268,105 (4.6%),62.4% n=2163,64.8% n=713 (own family),60.3% n=730,62.2% n=720
+mistral,2268,611 (26.9%),47.7% n=1657,47.4% n=525,47.6% n=582 (own family),48.2% n=550
+qwen,2268,241 (10.6%),60.0% n=2027,61.2% n=677,59.8% n=692,59.1% n=658 (own family)

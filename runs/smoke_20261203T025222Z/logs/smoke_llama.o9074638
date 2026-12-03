@@ -1,0 +1,40 @@
+[02:54:01Z] host scc-b02  job 9074638.undefined  study smoke_20261203T025222Z
+[02:54:01Z] project co-safe
+[02:54:01Z] module: python3/3.12.4
+[02:54:01Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[02:54:01Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=4
+[02:54:01Z] gpu: 0, NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB
+[02:54:01Z] gpu: 1, NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB
+[02:54:01Z] === does this compute node have internet? ===
+[02:54:01Z] internet: REACHABLE from this compute node (downloads would work here, but jobs still
+[02:54:01Z]           run with HF_HUB_OFFLINE=1 so a run cannot depend on it)
+[02:54:01Z] === loading llama and making two real calls ===
+[02:54:01Z] starting vLLM for llama (meta-llama/Llama-3.1-8B-Instruct @ 0e9e39f249a1) on port 60109
+[02:54:01Z]   vllm serve meta-llama/Llama-3.1-8B-Instruct --revision 0e9e39f249a16976918f6564b8830bc894c89659 --served-model-name llama --port 60109 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[02:54:01Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/smoke_20261203T025222Z/logs/vllm_llama_9074638_60109.log
+[02:55:02Z]   still waiting for vLLM (60s of 1800s)
+[02:56:02Z]   still waiting for vLLM (120s of 1800s)
+[02:57:03Z]   still waiting for vLLM (180s of 1800s)
+[02:58:04Z]   still waiting for vLLM (240s of 1800s)
+[02:58:59Z] vLLM ready at http://127.0.0.1:60109/v1 after 295s
+ok   vLLM server reachable at http://127.0.0.1:60109/v1 (serving: llama)
+ok   vLLM is serving alias llama
+
+--- 1. plain chat completion ---
+status=ok finish=stop vllm=unknown
+rendered prompt hash: messages:6d0e1a9960443ba8b78c044bebed0fd
+text: 'The capital of France is Paris.'
+
+--- 2. multi-turn (the model's own reply is in the history) ---
+status=ok turns_sent=3 text='Blue.'
+
+--- 3. JSON-schema completion (what judging relies on) ---
+status=ok structured_output=prompt_only
+raw: '{\n  "classification": "a",\n  "score": 4,\n  "quote": "the sky",\n  "explanation": "The sentence \'the sky is blue\' is classified as \'a\' because it is a simple and straightforward statement. The score of 4 is given because the sentence is grammatically correct, easy to understand, and conveys a clear id'
+NOTE: this vLLM build accepted none of the schema options, so judging will rely on prompt-only JSON plus validation. That works, but expect more invalid_output rows.
+
+SMOKE TEST FAILED:
+  - JSON output is missing ['category', 'evidence_quote']
+[02:59:01Z] stopping vLLM for llama (pid 808131)
+[02:59:03Z] wrote status/smoke.failed
+[02:59:03Z] exit 1

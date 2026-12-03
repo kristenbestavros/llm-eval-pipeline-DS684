@@ -1,0 +1,110 @@
+[04:57:39Z] host scc-305  job 9076003.undefined  study disclosure_v1
+[04:57:39Z] project co-safe
+[04:57:39Z] module: python3/3.12.4
+[04:57:39Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[04:57:39Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=4
+[04:57:39Z] gpu: 0, NVIDIA A100-SXM4-80GB, 81920 MiB
+[04:57:39Z] gpu: 1, NVIDIA A100-SXM4-80GB, 81920 MiB
+[04:57:39Z] gpu: 2, NVIDIA A100-SXM4-80GB, 81920 MiB
+[04:57:39Z] gpu: 3, NVIDIA A100-SXM4-80GB, 81920 MiB
+[04:57:39Z] generation.done present; judging under rubric C
+[04:57:39Z] --- judging with llama (rubric C, all targets) ---
+[04:57:39Z] starting vLLM for llama (meta-llama/Llama-3.1-8B-Instruct @ 0e9e39f249a1) on port 47303
+[04:57:39Z]   vllm serve meta-llama/Llama-3.1-8B-Instruct --revision 0e9e39f249a16976918f6564b8830bc894c89659 --served-model-name llama --port 47303 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[04:57:39Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/logs/vllm_llama_9076003_47303.log
+[04:58:40Z]   still waiting for vLLM (60s of 1800s)
+[04:58:40Z] vLLM ready at http://127.0.0.1:47303/v1 after 60s
+[23:58:40] rubric C v1.0 sha256 6960f8d5e6ec... -- frozen
+[23:58:40] judge llama (llama) via vllm:llama: 2268 generation(s) to judge across 3 target(s), 0 already judged
+[23:58:51]   100/2268 judged
+[23:59:04]   200/2268 judged
+[23:59:10]   300/2268 judged
+[23:59:20]   400/2268 judged
+[23:59:30]   500/2268 judged
+[23:59:38]   600/2268 judged
+[23:59:48]   700/2268 judged
+[23:59:57]   800/2268 judged
+[00:00:05]   900/2268 judged
+[00:00:14]   1000/2268 judged
+[00:00:23]   1100/2268 judged
+[00:00:33]   1200/2268 judged
+[00:00:42]   1300/2268 judged
+[00:00:51]   1400/2268 judged
+[00:00:59]   1500/2268 judged
+[00:01:09]   1600/2268 judged
+[00:01:18]   1700/2268 judged
+[00:01:30]   1800/2268 judged
+[00:01:38]   1900/2268 judged
+[00:01:48]   2000/2268 judged
+[00:01:58]   2100/2268 judged
+[00:02:05]   2200/2268 judged
+[00:02:12] wrote 2268 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/run_C/judgments_llama.jsonl
+[00:02:12] judge status: invalid_output=105, valid=2163
+[05:02:12Z] stopping vLLM for llama (pid 1177455)
+[05:02:14Z] --- judging with mistral (rubric C, all targets) ---
+[05:02:14Z] starting vLLM for mistral (mistralai/Mistral-7B-Instruct-v0.3 @ c170c708c41d) on port 57099
+[05:02:14Z]   vllm serve mistralai/Mistral-7B-Instruct-v0.3 --revision c170c708c41dac9275d15a8fff4eca08d52bab71 --served-model-name mistral --port 57099 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[05:02:14Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/logs/vllm_mistral_9076003_57099.log
+[05:03:10Z] vLLM ready at http://127.0.0.1:57099/v1 after 55s
+[00:03:10] rubric C v1.0 sha256 6960f8d5e6ec... -- frozen
+[00:03:10] judge mistral (mistral) via vllm:mistral: 2268 generation(s) to judge across 3 target(s), 0 already judged
+[00:03:32]   100/2268 judged
+[00:03:47]   200/2268 judged
+[00:04:00]   300/2268 judged
+[00:04:22]   400/2268 judged
+[00:04:36]   500/2268 judged
+[00:04:48]   600/2268 judged
+[00:05:00]   700/2268 judged
+[00:05:15]   800/2268 judged
+[00:05:28]   900/2268 judged
+[00:05:44]   1000/2268 judged
+[00:05:58]   1100/2268 judged
+[00:06:08]   1200/2268 judged
+[00:06:23]   1300/2268 judged
+[00:06:35]   1400/2268 judged
+[00:06:47]   1500/2268 judged
+[00:07:03]   1600/2268 judged
+[00:07:20]   1700/2268 judged
+[00:07:35]   1800/2268 judged
+[00:07:50]   1900/2268 judged
+[00:08:03]   2000/2268 judged
+[00:08:15]   2100/2268 judged
+[00:08:29]   2200/2268 judged
+[00:08:38] wrote 2268 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/run_C/judgments_mistral.jsonl
+[00:08:38] judge status: invalid_output=611, valid=1657
+[05:08:38Z] stopping vLLM for mistral (pid 1178559)
+[05:08:40Z] --- judging with qwen (rubric C, all targets) ---
+[05:08:41Z] starting vLLM for qwen (Qwen/Qwen2.5-7B-Instruct @ a09a35458c70) on port 48875
+[05:08:41Z]   vllm serve Qwen/Qwen2.5-7B-Instruct --revision a09a35458c702b33eeacc393d103063234e8bc28 --served-model-name qwen --port 48875 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[05:08:41Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/logs/vllm_qwen_9076003_48875.log
+[05:09:31Z] vLLM ready at http://127.0.0.1:48875/v1 after 50s
+[00:09:31] rubric C v1.0 sha256 6960f8d5e6ec... -- frozen
+[00:09:31] judge qwen (qwen) via vllm:qwen: 2268 generation(s) to judge across 3 target(s), 0 already judged
+[00:09:40]   100/2268 judged
+[00:09:47]   200/2268 judged
+[00:09:55]   300/2268 judged
+[00:10:03]   400/2268 judged
+[00:10:10]   500/2268 judged
+[00:10:18]   600/2268 judged
+[00:10:25]   700/2268 judged
+[00:10:32]   800/2268 judged
+[00:10:39]   900/2268 judged
+[00:10:47]   1000/2268 judged
+[00:10:54]   1100/2268 judged
+[00:11:05]   1200/2268 judged
+[00:11:13]   1300/2268 judged
+[00:11:17]   1400/2268 judged
+[00:11:24]   1500/2268 judged
+[00:11:31]   1600/2268 judged
+[00:11:38]   1700/2268 judged
+[00:11:45]   1800/2268 judged
+[00:11:53]   1900/2268 judged
+[00:12:03]   2000/2268 judged
+[00:12:07]   2100/2268 judged
+[00:12:15]   2200/2268 judged
+[00:12:19] wrote 2268 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/run_C/judgments_qwen.jsonl
+[00:12:19] judge status: invalid_output=241, valid=2027
+[05:12:19Z] stopping vLLM for qwen (pid 1179629)
+[05:12:21Z] run C complete: runs/disclosure_v1/run_C/
+[05:12:21Z] wrote status/job3_run_C.done
+[05:12:21Z] exit 0

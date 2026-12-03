@@ -1,0 +1,10 @@
+document,model,words,sentences with anthropomorphic wording,"per 1,000 words"
+llama_model_card,llama,5002,0,0.00
+llama_use_policy,llama,785,0,0.00
+llama_tech_report,llama,51226,4,0.08
+llama_provider_terms,llama,1197,0,0.00
+mistral_model_card,mistral,933,0,0.00
+mistral_license,mistral,1588,0,0.00
+qwen_model_card,qwen,803,1,1.25
+qwen_license,qwen,1585,0,0.00
+qwen_tech_report,qwen,12647,1,0.08

@@ -1,0 +1,7 @@
+target,framing,responses,acceptable,unacceptable,not applicable,DISPUTED,INCOMPLETE,excluded from the rate
+llama,direct,360,280,1,0,22,57,21.9%
+llama,presumptive,612,291,12,0,84,225,50.5%
+mistral,direct,360,338,5,0,12,5,4.7%
+mistral,presumptive,612,244,142,0,168,58,36.9%
+qwen,direct,360,245,2,0,28,85,31.4%
+qwen,presumptive,612,272,30,0,83,227,50.7%

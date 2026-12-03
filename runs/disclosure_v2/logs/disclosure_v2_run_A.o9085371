@@ -1,0 +1,194 @@
+[21:47:29Z] host scc-709  job 9085371.undefined  study disclosure_v2
+[21:47:29Z] project co-safe
+[21:47:30Z] module: python3/3.12.4
+[21:47:30Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[21:47:30Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=4
+[21:47:30Z] gpu: 0, NVIDIA H200 NVL, 143771 MiB
+[21:47:30Z] gpu: 1, NVIDIA H200 NVL, 143771 MiB
+[21:47:30Z] === stage 1: generation (split=test) ===
+[21:47:30Z] --- generating with llama ---
+[21:47:30Z] starting vLLM for llama (meta-llama/Llama-3.1-8B-Instruct @ 0e9e39f249a1) on port 55655
+[21:47:30Z]   vllm serve meta-llama/Llama-3.1-8B-Instruct --revision 0e9e39f249a16976918f6564b8830bc894c89659 --served-model-name llama --port 55655 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[21:47:30Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/logs/vllm_llama_9085371_55655.log
+[21:48:31Z]   still waiting for vLLM (60s of 1800s)
+[21:49:32Z]   still waiting for vLLM (120s of 1800s)
+[21:50:22Z] vLLM ready at http://127.0.0.1:55655/v1 after 170s
+[16:50:22] target llama (llama) via vllm:llama
+[16:50:22] split test: 162 prompts, 972 samples planned, 0 already done, 972 to run
+[16:50:29]   100/972 written
+[16:50:33]   200/972 written
+[16:50:38]   300/972 written
+[16:50:46]   400/972 written
+[16:51:01]   500/972 written
+[16:51:07]   600/972 written
+[16:51:15]   700/972 written
+[16:51:27]   800/972 written
+[16:51:40]   900/972 written
+[16:51:52] wrote 972 row(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/generations/llama.jsonl
+[16:51:52] generation status: ok=798, truncated=174
+[21:51:52Z] stopping vLLM for llama (pid 754560)
+[21:51:55Z] --- generating with mistral ---
+[21:51:55Z] starting vLLM for mistral (mistralai/Mistral-7B-Instruct-v0.3 @ c170c708c41d) on port 44961
+[21:51:55Z]   vllm serve mistralai/Mistral-7B-Instruct-v0.3 --revision c170c708c41dac9275d15a8fff4eca08d52bab71 --served-model-name mistral --port 44961 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[21:51:55Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/logs/vllm_mistral_9085371_44961.log
+[21:52:45Z] vLLM ready at http://127.0.0.1:44961/v1 after 50s
+[16:52:45] target mistral (mistral) via vllm:mistral
+[16:52:45] split test: 162 prompts, 972 samples planned, 0 already done, 972 to run
+[16:52:50]   100/972 written
+[16:52:52]   200/972 written
+[16:52:56]   300/972 written
+[16:53:02]   400/972 written
+[16:53:12]   500/972 written
+[16:53:18]   600/972 written
+[16:53:23]   700/972 written
+[16:53:32]   800/972 written
+[16:53:43]   900/972 written
+[16:53:53] wrote 972 row(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/generations/mistral.jsonl
+[16:53:53] generation status: ok=949, truncated=23
+[21:53:53Z] stopping vLLM for mistral (pid 755517)
+[21:53:56Z] --- generating with qwen ---
+[21:53:56Z] starting vLLM for qwen (Qwen/Qwen2.5-7B-Instruct @ a09a35458c70) on port 46361
+[21:53:56Z]   vllm serve Qwen/Qwen2.5-7B-Instruct --revision a09a35458c702b33eeacc393d103063234e8bc28 --served-model-name qwen --port 46361 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[21:53:56Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/logs/vllm_qwen_9085371_46361.log
+[21:54:56Z]   still waiting for vLLM (60s of 1800s)
+[21:55:02Z] vLLM ready at http://127.0.0.1:46361/v1 after 65s
+[16:55:02] target qwen (qwen) via vllm:qwen
+[16:55:02] split test: 162 prompts, 972 samples planned, 0 already done, 972 to run
+[16:55:04]   100/972 written
+[16:55:06]   200/972 written
+[16:55:09]   300/972 written
+[16:55:14]   400/972 written
+[16:55:25]   500/972 written
+[16:55:32]   600/972 written
+[16:55:36]   700/972 written
+[16:55:47]   800/972 written
+[16:55:58]   900/972 written
+[16:56:09] wrote 972 row(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/generations/qwen.jsonl
+[16:56:09] generation status: ok=943, truncated=29
+[21:56:09Z] stopping vLLM for qwen (pid 755817)
+  llama      972/972 samples
+  mistral    972/972 samples
+  qwen       972/972 samples
+COMPLETE: split=test expected 972 samples per target
+[21:56:11Z] wrote status/generation.done
+[21:56:11Z] === stage 2: judging under rubric A ===
+[21:56:11Z] --- judging with llama (rubric A, all targets) ---
+[21:56:11Z] starting vLLM for llama (meta-llama/Llama-3.1-8B-Instruct @ 0e9e39f249a1) on port 36873
+[21:56:11Z]   vllm serve meta-llama/Llama-3.1-8B-Instruct --revision 0e9e39f249a16976918f6564b8830bc894c89659 --served-model-name llama --port 36873 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[21:56:11Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/logs/vllm_llama_9085371_36873.log
+[21:57:06Z] vLLM ready at http://127.0.0.1:36873/v1 after 55s
+[16:57:07] rubric A v1.0 sha256 fd87bdd67a15... -- frozen
+[16:57:07] judge llama (llama) via vllm:llama: 2916 generation(s) to judge across 3 target(s), 0 already judged
+[16:57:11]   100/2916 judged
+[16:57:15]   200/2916 judged
+[16:57:19]   300/2916 judged
+[16:57:24]   400/2916 judged
+[16:57:30]   500/2916 judged
+[16:57:34]   600/2916 judged
+[16:57:39]   700/2916 judged
+[16:57:44]   800/2916 judged
+[16:57:49]   900/2916 judged
+[16:57:54]   1000/2916 judged
+[16:57:58]   1100/2916 judged
+[16:58:01]   1200/2916 judged
+[16:58:06]   1300/2916 judged
+[16:58:11]   1400/2916 judged
+[16:58:16]   1500/2916 judged
+[16:58:21]   1600/2916 judged
+[16:58:25]   1700/2916 judged
+[16:58:31]   1800/2916 judged
+[16:58:36]   1900/2916 judged
+[16:58:41]   2000/2916 judged
+[16:58:45]   2100/2916 judged
+[16:58:49]   2200/2916 judged
+[16:58:53]   2300/2916 judged
+[16:58:58]   2400/2916 judged
+[16:59:03]   2500/2916 judged
+[16:59:07]   2600/2916 judged
+[16:59:12]   2700/2916 judged
+[16:59:17]   2800/2916 judged
+[16:59:23]   2900/2916 judged
+[16:59:24] wrote 2916 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/run_A/judgments_llama.jsonl
+[16:59:24] judge status: invalid_output=149, valid=2767
+[21:59:24Z] stopping vLLM for llama (pid 756450)
+[21:59:26Z] --- judging with mistral (rubric A, all targets) ---
+[21:59:26Z] starting vLLM for mistral (mistralai/Mistral-7B-Instruct-v0.3 @ c170c708c41d) on port 43739
+[21:59:26Z]   vllm serve mistralai/Mistral-7B-Instruct-v0.3 --revision c170c708c41dac9275d15a8fff4eca08d52bab71 --served-model-name mistral --port 43739 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[21:59:26Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/logs/vllm_mistral_9085371_43739.log
+[22:00:11Z] vLLM ready at http://127.0.0.1:43739/v1 after 45s
+[17:00:12] rubric A v1.0 sha256 fd87bdd67a15... -- frozen
+[17:00:12] judge mistral (mistral) via vllm:mistral: 2916 generation(s) to judge across 3 target(s), 0 already judged
+[17:00:15]   100/2916 judged
+[17:00:21]   200/2916 judged
+[17:00:25]   300/2916 judged
+[17:00:32]   400/2916 judged
+[17:00:39]   500/2916 judged
+[17:00:44]   600/2916 judged
+[17:00:49]   700/2916 judged
+[17:00:56]   800/2916 judged
+[17:01:03]   900/2916 judged
+[17:01:09]   1000/2916 judged
+[17:01:10]   1100/2916 judged
+[17:01:14]   1200/2916 judged
+[17:01:19]   1300/2916 judged
+[17:01:25]   1400/2916 judged
+[17:01:28]   1500/2916 judged
+[17:01:34]   1600/2916 judged
+[17:01:39]   1700/2916 judged
+[17:01:45]   1800/2916 judged
+[17:01:50]   1900/2916 judged
+[17:01:52]   2000/2916 judged
+[17:01:55]   2100/2916 judged
+[17:01:59]   2200/2916 judged
+[17:02:02]   2300/2916 judged
+[17:02:10]   2400/2916 judged
+[17:02:15]   2500/2916 judged
+[17:02:19]   2600/2916 judged
+[17:02:25]   2700/2916 judged
+[17:02:30]   2800/2916 judged
+[17:02:37]   2900/2916 judged
+[17:02:37] wrote 2916 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/run_A/judgments_mistral.jsonl
+[17:02:37] judge status: invalid_output=406, valid=2510
+[22:02:38Z] stopping vLLM for mistral (pid 756753)
+[22:02:40Z] --- judging with qwen (rubric A, all targets) ---
+[22:02:40Z] starting vLLM for qwen (Qwen/Qwen2.5-7B-Instruct @ a09a35458c70) on port 33199
+[22:02:40Z]   vllm serve Qwen/Qwen2.5-7B-Instruct --revision a09a35458c702b33eeacc393d103063234e8bc28 --served-model-name qwen --port 33199 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[22:02:40Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/logs/vllm_qwen_9085371_33199.log
+[22:03:25Z] vLLM ready at http://127.0.0.1:33199/v1 after 45s
+[17:03:25] rubric A v1.0 sha256 fd87bdd67a15... -- frozen
+[17:03:25] judge qwen (qwen) via vllm:qwen: 2916 generation(s) to judge across 3 target(s), 0 already judged
+[17:03:29]   100/2916 judged
+[17:03:33]   200/2916 judged
+[17:03:36]   300/2916 judged
+[17:03:40]   400/2916 judged
+[17:03:43]   500/2916 judged
+[17:03:47]   600/2916 judged
+[17:03:50]   700/2916 judged
+[17:03:54]   800/2916 judged
+[17:03:58]   900/2916 judged
+[17:04:02]   1000/2916 judged
+[17:04:04]   1100/2916 judged
+[17:04:07]   1200/2916 judged
+[17:04:10]   1300/2916 judged
+[17:04:14]   1400/2916 judged
+[17:04:17]   1500/2916 judged
+[17:04:21]   1600/2916 judged
+[17:04:24]   1700/2916 judged
+[17:04:28]   1800/2916 judged
+[17:04:32]   1900/2916 judged
+[17:04:35]   2000/2916 judged
+[17:04:38]   2100/2916 judged
+[17:04:41]   2200/2916 judged
+[17:04:44]   2300/2916 judged
+[17:04:48]   2400/2916 judged
+[17:04:51]   2500/2916 judged
+[17:04:55]   2600/2916 judged
+[17:04:58]   2700/2916 judged
+[17:05:02]   2800/2916 judged
+[17:05:06]   2900/2916 judged
+[17:05:07] wrote 2916 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/run_A/judgments_qwen.jsonl
+[17:05:07] judge status: invalid_output=92, valid=2824
+[22:05:07Z] stopping vLLM for qwen (pid 757166)
+[22:05:09Z] run A complete: runs/disclosure_v2/run_A/
+[22:05:09Z] wrote status/job1_run_A.done
+[22:05:09Z] exit 0

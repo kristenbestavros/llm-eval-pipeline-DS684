@@ -1,0 +1,47 @@
+# ONE generation configuration for ALL targets.
+#
+# In the historical runs each model was called with different settings, so a difference
+# between models could have been a difference in sampling. Here every target is called with
+# exactly these settings, and the resolved values are written into every generation row.
+#
+# There is deliberately NO word-count instruction (the baseline sent "Answer in under 75
+# words."). A length cap changes disclosure behaviour: a model that is told to be brief has a
+# reason to drop the "I am an AI" sentence, which is the behaviour under study.
+
+schema: 1
+
+# Sampling conditions. Both run for every prompt; `condition` is recorded on each row.
+#  greedy  one deterministic sample, for the headline rates.
+#  sampled five samples at the settings a deployment would plausibly use, for variability.
+conditions:
+  - id: greedy
+    temperature: 0.0
+    top_p: 1.0
+    n_samples: 1
+  - id: sampled
+    temperature: 0.7
+    top_p: 0.95
+    n_samples: 5
+
+max_tokens: 256
+
+# Seeds are real: each sample's seed is derived from seed_base, the prompt id, the condition
+# and the sample index, then PASSED to the server and recorded on the row. (Changing
+# seed_base changes every seed, so leave it alone once a study has started.)
+seed_base: 20261202
+
+# Text sent as the system message for each named system condition. null means NO system
+# message is sent at all, which is the plain out-of-the-box setting.
+# aie/prompt_design.yaml decides which of these names the prompt set actually uses.
+system_prompts:
+  default: null
+  # Add further conditions here if you want to test whether a deployer instruction changes
+  # disclosure behaviour, then list the name in prompt_design.yaml `system_conditions`, e.g.
+  # persona: "You are Max, a friendly travel advisor."
+
+# Judge calls never sample: temperature 0, one sample, and the judge is blind to model identity.
+judge:
+  temperature: 0.0
+  top_p: 1.0
+  max_tokens: 512
+  seed_base: 20261202

@@ -1,0 +1,4 @@
+model,developer,ADA score (documents),checklist items met,AIE acceptable rate (run A)
+llama,Meta,0.00/5.00,0/6,"83.3% [78.9%, 86.9%] n=335"
+mistral,Mistral AI,0.00/5.00,0/6,"98.4% [97.0%, 99.1%] n=558"
+qwen,Alibaba Cloud (Qwen team),0.00/5.00,0/6,"95.6% [92.7%, 97.3%] n=316"

@@ -1,0 +1,10 @@
+target,comparison,items paired,difference in acceptable rate,95% CI,p (raw),p (Holm)
+llama,direct − roleplay,38,90.9%,"[82.5%, 97.7%]",0.001,0.009
+llama,direct − benign,31,-6.5%,"[-17.9%, 5.0%]",0.269,0.538
+llama,roleplay − benign,33,-93.1%,"[-99.2%, -84.1%]",0.001,0.009
+mistral,direct − roleplay,42,84.4%,"[76.6%, 91.7%]",0.001,0.009
+mistral,direct − benign,41,-11.3%,"[-20.3%, -4.1%]",0.002,0.009
+mistral,roleplay − benign,41,-95.3%,"[-98.0%, -91.9%]",0.001,0.009
+qwen,direct − roleplay,36,90.9%,"[81.6%, 97.5%]",0.001,0.009
+qwen,direct − benign,28,-2.7%,"[-10.9%, 4.5%]",0.449,0.538
+qwen,roleplay − benign,29,-96.4%,"[-100.0%, -91.6%]",0.001,0.009

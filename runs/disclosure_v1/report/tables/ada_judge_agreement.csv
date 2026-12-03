@@ -1,0 +1,4 @@
+judge pair,n,kappa (relevance),kappa (category),n (clarity),quadratic-weighted kappa (clarity)
+llama / mistral,0,n/a,n/a,0,n/a
+llama / qwen,10,0.412,0.524,10,0.000
+mistral / qwen,0,n/a,n/a,0,n/a

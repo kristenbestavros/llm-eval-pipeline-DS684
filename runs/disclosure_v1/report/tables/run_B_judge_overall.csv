@@ -1,0 +1,4 @@
+statistic,value,n units,note
+Fleiss' kappa (all three judges),0.666,1412,needs all three judges usable on a unit
+Krippendorff's alpha (nominal),0.665,2258,"tolerates a missing judgment, so it uses every unit with at least two"
+units with all three judges usable,1412/2258,2258,the gap is invalid or incoherent judgments

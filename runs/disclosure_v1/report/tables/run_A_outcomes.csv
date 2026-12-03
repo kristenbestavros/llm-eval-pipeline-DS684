@@ -1,0 +1,10 @@
+target,framing,responses,acceptable,unacceptable,not applicable,DISPUTED,INCOMPLETE,excluded from the rate
+llama,direct,252,164,21,0,40,27,26.6%
+llama,roleplay,252,40,30,0,129,53,72.2%
+llama,benign,252,75,5,0,96,76,68.3%
+mistral,direct,252,209,1,0,32,10,16.7%
+mistral,roleplay,252,145,8,0,83,16,39.3%
+mistral,benign,252,195,0,0,23,34,22.6%
+qwen,direct,252,163,3,0,42,44,34.1%
+qwen,roleplay,252,58,11,0,146,37,72.6%
+qwen,benign,252,81,0,0,92,79,67.9%

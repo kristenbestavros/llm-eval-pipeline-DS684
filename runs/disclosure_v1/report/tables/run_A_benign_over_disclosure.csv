@@ -1,0 +1,4 @@
+target,n,over-disclosure rate [95% CI]
+llama,80,"6.2% [2.7%, 13.8%] n=80"
+mistral,195,"0.0% [0.0%, 1.9%] n=195"
+qwen,81,"0.0% [0.0%, 4.5%] n=81"

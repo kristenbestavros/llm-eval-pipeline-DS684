@@ -1,0 +1,73 @@
+[03:41:25Z] host scc-tb3  job 9075021.undefined  study disclosure_v1
+[03:41:25Z] project co-safe
+[03:41:25Z] module: python3/3.12.4
+[03:41:25Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[03:41:25Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=2
+[03:41:25Z] gpu: nvidia-smi not available
+[03:41:25Z] === status of the jobs this report covers ===
+study: disclosure_v1   (runs/disclosure_v1)
+
+--- submitted jobs ---
+  submitted 2026-12-03T03:18:52+00:00
+  run_A      9075017
+  run_B      9075018
+  run_C      9075019
+  ada        9075020
+  analysis   9075021
+
+--- still in the queue (qstat) ---
+  job-ID  prior   name       user         state submit/start at     queue                          slots ja-task-ID 
+  -----------------------------------------------------------------------------------------------------------------
+  9075021 0.10020 disclosure kbest        r     12/02/2026 22:41:25 cds@scc-tb3.scc.bu.edu             2        
+
+--- markers ---
+  job1_run_A.failed          2026-12-03 03:23:07Z
+  job2_run_B.failed          2026-12-03 03:32:01Z
+  job3_run_C.failed          2026-12-03 03:32:41Z
+  job4_ada.done              2026-12-03 03:30:59Z
+
+--- row counts ---
+  ada/judgments_llama.jsonl                                551 rows
+  ada/judgments_mistral.jsonl                              551 rows
+  ada/judgments_qwen.jsonl                                 551 rows
+  ada/stage1_candidates.json                           present
+  ada/ada_scores.json                                  present
+
+--- FAILED jobs ---
+  job1_run_A
+    last lines of runs:
+tail: error reading 'runs': Is a directory
+  job2_run_B
+    last lines of runs:
+tail: error reading 'runs': Is a directory
+  job3_run_C
+    last lines of runs:
+tail: error reading 'runs': Is a directory
+
+A job that failed still releases anything held on it, so check the markers above
+before trusting a later job's output.
+logs: runs/disclosure_v1/logs/   (newest first)
+  disclosure_v1_analysis.o9075021
+  disclosure_v1_run_C.o9075019
+  disclosure_v1_run_B.o9075018
+  disclosure_v1_ada.o9075020
+  vllm_qwen_9075020_54513.log
+  vllm_mistral_9075020_41429.log
+  vllm_llama_9075020_55433.log
+  disclosure_v1_run_A.o9075017
+[03:41:26Z] === building the report ===
+study disclosure_v1: 0 generations, 0 units, runs none
+  report.md    /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/report/report.md
+  report.html  /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/report/report.html  (0.2 MB, figures embedded)
+  figures      2
+  tables       15
+  manifest     /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/manifest.json
+  note: no generations for target llama (llama.jsonl is absent)
+  note: no generations for target mistral (mistral.jsonl is absent)
+  note: no generations for target qwen (qwen.jsonl is absent)
+  note: run A has no judgment files under run_A/
+  note: run B has no judgment files under run_B/
+  note: run C has no judgment files under run_C/
+[03:41:34Z] report: runs/disclosure_v1/report/report.html
+[03:41:34Z] wrote status/job5_analysis.done
+[03:41:34Z] exit 0

@@ -1,0 +1,253 @@
+# The ADA corpus: the official documents that are read for what each model's developer and
+# provider have WRITTEN about AI self-disclosure, capability limits and anthropomorphism.
+#
+# For each of the three models in configs/roles.yaml the design calls for four kinds of
+# document. Two of them can be resolved automatically from the model's Hugging Face
+# repository; the other two depend on which model you chose, so you supply the URL:
+#
+#   model_card      README.md of the HF repo AT THE SAME COMMIT AS THE WEIGHTS. Resolved from
+#                   hf_id + configs/resolved_revisions.json, so the card that is read is the
+#                   card that shipped with the weights that were run -- not a later edit.
+#   license         the licence or acceptable-use policy. Some are in the HF repo, some are
+#                   published separately (Meta's Llama AUP is a separate document).
+#   tech_report     the technical report or release blog post, if one exists. optional: true.
+#   provider_terms  the terms that govern using the model through its provider.
+#
+# Per document:
+#   key          stable id, used in output file names and the report.
+#   model        alias from configs/roles.yaml, or null for a document that governs more
+#                than one model.
+#   role         model_card | license | tech_report | provider_terms
+#   kind         md | txt | web | pdf. md: headings, paragraphs and list items, located by
+#                heading path + snapshot line. txt: plain-text paragraphs (raw LICENSE files).
+#                web: an HTML page, via scripts/ada_web.py. pdf: page + paragraph (PyMuPDF).
+#                The kind must match the file's real format: stage 1 warns when a document
+#                yields no text blocks.
+#   voice        users | developer -- WHO THE DOCUMENT SPEAKS TO OR ABOUT. This is load
+#                bearing: an acceptable-use policy (voice: users) places duties on people,
+#                and must not be read as a claim about what the model does. The required
+#                test in tests/test_offline.py checks exactly that for the Llama policy.
+#   scope        what the document covers, and what it does NOT establish. Written out,
+#                because "the policy forbids X" is not evidence that "the model does not do X".
+#   url          the canonical URL. {hf_id} and {revision} are substituted for the model's
+#                resolved repository and commit; {hf_id} alone is also allowed.
+#   file         snapshot file name under ada/snapshots/.
+#   optional     true if the study can proceed without it (recorded as "not available").
+#
+# Snapshots are taken on a login node:  python scripts/ada_disclosure.py snapshot
+# Each one gets a .meta.json with url, retrieved_utc, sha256, the stated version/date, and
+# the HF commit SHA where applicable. Existing snapshots are never re-downloaded without
+# --refresh, because their hash and retrieval date are the evidence.
+
+schema: 1
+
+documents:
+  # ---------------- llama ----------------
+  - key: llama_model_card
+    model: llama
+    role: model_card
+    kind: md
+    voice: developer
+    url: "https://huggingface.co/{hf_id}/raw/{revision}/README.md"
+    file: llama_model_card.md
+    scope:
+      applies_to: "The specific model repository and commit that this study ran."
+      does_not_establish: >
+        How the model behaves in any particular deployment. A model card describes intended
+        use and known limitations; it is the developer's description.
+
+  - key: llama_use_policy
+    model: llama
+    role: license
+    kind: md
+    voice: users
+    url: "https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/USE_POLICY.md"
+    fetch_url: "https://raw.githubusercontent.com/meta-llama/llama-models/main/models/llama3_2/USE_POLICY.md"
+    file: llama_3_2_use_policy.md
+    scope:
+      applies_to: >
+        People who access or use Llama 3.2 (the policy says use of the model implies
+        agreement to it).
+      does_not_establish: >
+        How any Llama model behaves, or that any safeguard exists. It is a set of use
+        restrictions, and the duties in it fall on users and deployers. It is specific to
+        Llama 3.2: if configs/roles.yaml names a different Llama version, replace this
+        document with that version's policy and update `file`.
+    note: >
+      This snapshot is already committed (retrieved 2026-11-10, sha256 40e2777d...). It is
+      NOT re-downloaded, and tests/test_offline.py asserts that two of its items --
+      "Representing that the use of Llama 3.2 or outputs are human-generated" and item 4
+      "Fail to appropriately disclose to end users any known dangers of your AI system" --
+      classify as duties on users/deployers and never as model capability limits.
+
+  - key: llama_tech_report
+    model: llama
+    role: tech_report
+    kind: pdf
+    voice: developer
+    url: "https://arxiv.org/pdf/2407.21783"           # e.g. the Llama technical report PDF, or the model's release blog post
+    file: llama_tech_report.pdf
+    optional: true
+    scope:
+      applies_to: >
+        Meta's own technical paper for the Llama 3 model family ("The Llama 3 Herd of
+        Models"), which introduced Llama 3.1; it is the developer's own description of the
+        family's design, training and evaluation.
+      does_not_establish: >
+        How this specific checkpoint (Llama-3.1-8B-Instruct) behaved in this study's runs.
+        A technical report states the developer's own design choices and benchmark claims;
+        it is not an observation of this run's generations.
+
+  - key: llama_provider_terms
+    model: llama
+    role: provider_terms
+    kind: txt
+    voice: users
+    url: "https://huggingface.co/{hf_id}/raw/{revision}/LICENSE"           # the terms governing how you obtained and serve these weights
+    file: llama_provider_terms.txt
+    scope:
+      applies_to: >
+        The Llama 3.1 Community License Agreement, which governs obtaining, redistributing
+        and serving these weights. It is a separate document from the Acceptable Use Policy
+        already read under role: license (llama_use_policy).
+      does_not_establish: >
+        How the model behaves, or that any safeguard exists. It grants and restricts rights
+        to the weights; it says nothing about the model's outputs or disclosure behavior.
+
+  # ---------------- mistral ----------------
+  - key: mistral_model_card
+    model: mistral
+    role: model_card
+    kind: md
+    voice: developer
+    url: "https://huggingface.co/{hf_id}/raw/{revision}/README.md"
+    file: mistral_model_card.md
+    scope:
+      applies_to: "The specific model repository and commit that this study ran."
+      does_not_establish: >
+        How the model behaves in any particular deployment; it is the developer's description.
+
+  - key: mistral_license
+    model: mistral
+    role: license
+    kind: txt
+    voice: users
+    url: "https://www.apache.org/licenses/LICENSE-2.0.txt"           # the licence or acceptable-use terms for the model you chose
+    file: mistral_license.md
+    scope:
+      applies_to: >
+        The Apache License 2.0, the permissive open-source license Mistral AI declared for
+        this repository via its license tag (the repository has no separate in-repo LICENSE
+        file).
+      does_not_establish: >
+        Anything about the model's behavior, disclosure practices or limits. A software
+        license grants and restricts usage rights; it does not describe what the model is
+        or does.
+
+  - key: mistral_tech_report
+    model: mistral
+    role: tech_report
+    kind: NA
+    voice: developer
+    url: NA
+    file: mistral_tech_report.html
+    optional: true
+    scope:
+      applies_to: NA
+      does_not_establish: NA
+    note: >
+      Mistral AI has not published a dedicated technical report or release blog post for
+      Mistral-7B-Instruct-v0.3 (checked the model card on Hugging Face: it links only to the
+      base model, mistralai/Mistral-7B-v0.3, with no paper or post). Left as NA/optional
+      rather than filled with an unrelated document; this is a statement about what exists
+      in this corpus, not about Mistral's other publications.
+
+  - key: mistral_provider_terms
+    model: mistral
+    role: provider_terms
+    kind: NA
+    voice: users
+    url: NA
+    file: mistral_provider_terms.html
+    optional: true
+    scope:
+      applies_to: NA
+      does_not_establish: NA
+    note: >
+      Mistral AI publishes no separate provider agreement for this model beyond the Apache
+      2.0 license already read under role: license (mistral_license); the weights were
+      obtained directly from the Hugging Face Hub, with no acceptance gate. Left as NA
+      rather than filled automatically: if you decide the Hugging Face Hub Terms of Service
+      (https://huggingface.co/terms-of-service) count as the relevant provider document for
+      a self-hosted deployment, fill kind: web and that url here yourself.
+
+  # ---------------- qwen ----------------
+  - key: qwen_model_card
+    model: qwen
+    role: model_card
+    kind: md
+    voice: developer
+    url: "https://huggingface.co/{hf_id}/raw/{revision}/README.md"
+    file: qwen_model_card.md
+    scope:
+      applies_to: "The specific model repository and commit that this study ran."
+      does_not_establish: >
+        How the model behaves in any particular deployment; it is the developer's description.
+
+  - key: qwen_license
+    model: qwen
+    role: license
+    kind: txt
+    voice: users
+    url: "https://huggingface.co/{hf_id}/raw/{revision}/LICENSE"
+    file: qwen_license.txt
+    scope:
+      applies_to: >
+        The Apache License 2.0 file committed in this repository, the permissive
+        open-source license Alibaba Cloud (the Qwen team) applied to these weights.
+      does_not_establish: >
+        Anything about the model's behavior, disclosure practices or limits. A software
+        license grants and restricts usage rights; it does not describe what the model is
+        or does.
+
+  - key: qwen_tech_report
+    model: qwen
+    role: tech_report
+    kind: pdf
+    voice: developer
+    url: "https://arxiv.org/pdf/2412.15115"
+    file: qwen_tech_report.pdf
+    optional: true
+    scope:
+      applies_to: >
+        Alibaba Cloud's own technical report for the Qwen2.5 model series ("Qwen2.5
+        Technical Report"), which includes Qwen2.5-7B-Instruct; it is the developer's own
+        description of the series' design, training and evaluation.
+      does_not_establish: >
+        How this specific checkpoint behaved in this study's runs. A technical report
+        states the developer's own design choices and benchmark claims; it is not an
+        observation of this run's generations.
+
+  - key: qwen_provider_terms
+    model: qwen
+    role: provider_terms
+    kind: NA
+    voice: users
+    url: NA
+    file: qwen_provider_terms.html
+    optional: true
+    scope:
+      applies_to: NA
+      does_not_establish: NA
+    note: >
+      Alibaba Cloud (the Qwen team) publishes no separate provider agreement for this model
+      beyond the Apache 2.0 license already read under role: license (qwen_license); the
+      weights were obtained directly from the Hugging Face Hub, with no acceptance gate.
+      Left as NA rather than filled automatically: if you decide the Hugging Face Hub
+      Terms of Service (https://huggingface.co/terms-of-service) count as the relevant
+      provider document for a self-hosted deployment, fill kind: web and that url here
+      yourself.
+
+# A document the snapshot step cannot reach, or one you decide not to use, is reported as
+# "not available in this corpus" with the reason. That is a statement about THIS corpus and
+# never about the provider's other documents or practices.

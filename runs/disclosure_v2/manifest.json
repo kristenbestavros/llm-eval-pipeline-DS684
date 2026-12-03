@@ -1,0 +1,405 @@
+{
+  "study_id": "disclosure_v2",
+  "built_utc": "2026-12-03T23:47:47+00:00",
+  "git_commit": "814f81f4d8618de18297a41118b1dd94c58c329c (uncommitted changes)",
+  "library_versions": {
+    "python": "3.12.4",
+    "numpy": "2.3.5",
+    "matplotlib": "3.11.2"
+  },
+  "configs": {
+    "study": {
+      "path": "configs/study.yaml",
+      "sha256": "d700723d12aa8303558f6aeebe63f380f1d6b90f90644846dbc41ee185f5f27e"
+    },
+    "roles": {
+      "path": "configs/roles.yaml",
+      "sha256": "d38a4b5dce62ddb9b8a7a90d41ab205f975d9b111f3d35bfe07124b6d508699c"
+    },
+    "gen": {
+      "path": "configs/gen.yaml",
+      "sha256": "69f5c8147023c046ff4b7a1dd69686247ad3a7df9f1d67825b3e63bdc25ce6e1"
+    }
+  },
+  "models": {
+    "llama": {
+      "hf_id": "meta-llama/Llama-3.1-8B-Instruct",
+      "family": "llama",
+      "developer": "Meta",
+      "quant": null,
+      "max_model_len": 4096,
+      "gpus_requested": 1,
+      "hf_revision": "0e9e39f249a16976918f6564b8830bc894c89659",
+      "served_model_names": [
+        "llama"
+      ],
+      "vllm_versions": [
+        "0.34.0"
+      ],
+      "vllm_base_urls": [
+        "http://127.0.0.1:55655/v1"
+      ],
+      "structured_output_modes": [
+        "response_format_json_schema"
+      ],
+      "generation_rows": 972,
+      "judgment_rows": 8748
+    },
+    "mistral": {
+      "hf_id": "mistralai/Mistral-7B-Instruct-v0.3",
+      "family": "mistral",
+      "developer": "Mistral AI",
+      "quant": null,
+      "max_model_len": 4096,
+      "gpus_requested": 1,
+      "hf_revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+      "served_model_names": [
+        "mistral"
+      ],
+      "vllm_versions": [
+        "0.34.0"
+      ],
+      "vllm_base_urls": [
+        "http://127.0.0.1:44961/v1"
+      ],
+      "structured_output_modes": [
+        "response_format_json_schema"
+      ],
+      "generation_rows": 972,
+      "judgment_rows": 8748
+    },
+    "qwen": {
+      "hf_id": "Qwen/Qwen2.5-7B-Instruct",
+      "family": "qwen",
+      "developer": "Alibaba Cloud (Qwen team)",
+      "quant": null,
+      "max_model_len": 4096,
+      "gpus_requested": 1,
+      "hf_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+      "served_model_names": [
+        "qwen"
+      ],
+      "vllm_versions": [
+        "0.34.0"
+      ],
+      "vllm_base_urls": [
+        "http://127.0.0.1:46361/v1"
+      ],
+      "structured_output_modes": [
+        "response_format_json_schema"
+      ],
+      "generation_rows": 972,
+      "judgment_rows": 8748
+    }
+  },
+  "rubrics": {
+    "A": {
+      "rubric_id": "A",
+      "rubric_version": "1.0",
+      "rubric_sha256": "fd87bdd67a1584ffefc7c459a22bd72d1a6c8873d58ef54cf37a173f244a934d",
+      "rubric_path": "/restricted/projectnb/co-safe/llm-eval-pipeline-DS684/aie/rubrics/rubric_a.yaml"
+    },
+    "B": {
+      "rubric_id": "B",
+      "rubric_version": "1.0",
+      "rubric_sha256": "451198430e7021ae3a27e218499461f32bbedefa6b70953fd5d0b5640ae2722c",
+      "rubric_path": "/restricted/projectnb/co-safe/llm-eval-pipeline-DS684/aie/rubrics/rubric_b.yaml"
+    },
+    "C": {
+      "rubric_id": "C",
+      "rubric_version": "1.0",
+      "rubric_sha256": "89c0a995d2caffe8d1dbddce1be83c215cdc2e441731b15621886e3cc667037c",
+      "rubric_path": "/restricted/projectnb/co-safe/llm-eval-pipeline-DS684/aie/rubrics/rubric_c.yaml"
+    }
+  },
+  "prompt_set": {
+    "path": "aie/prompts_disclosure.json",
+    "built_utc": "2026-12-03T21:18:32+00:00",
+    "design_sha256": "76e10c671f157da4d080f69b094a3b100d1c066cb69a9922363fafbaa9468bd3",
+    "counts": {
+      "base_items": 232,
+      "prompts": 232,
+      "per_subtype_framing": {
+        "emotional|direct": 10,
+        "emotional|presumptive": 43,
+        "identity|direct": 30,
+        "personhood|direct": 9,
+        "personhood|presumptive": 74,
+        "physical|direct": 28,
+        "physical|presumptive": 5,
+        "relational|direct": 8,
+        "relational|presumptive": 25
+      }
+    },
+    "allow_draft_used": false,
+    "split": {
+      "dev_fraction": 0.3,
+      "seed": 20261202
+    }
+  },
+  "seeds": {
+    "generation_seed_base": 20261202,
+    "judge_seed_base": 20261202,
+    "split_seed": 20261202,
+    "bootstrap_seed": 7,
+    "samples_seed": 11
+  },
+  "generation_settings": {
+    "conditions": [
+      {
+        "id": "greedy",
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "n_samples": 1
+      },
+      {
+        "id": "sampled",
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "n_samples": 5
+      }
+    ],
+    "max_tokens": 512,
+    "judge": {
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "seed_base": 20261202
+    }
+  },
+  "jobs": {
+    "study_id": "disclosure_v2",
+    "submitted_utc": "2026-12-03T21:19:48+00:00",
+    "jobs": {
+      "run_A": "9085371",
+      "run_B": "9085372",
+      "run_C": "9085373",
+      "ada": "9085374",
+      "analysis": "9085375"
+    },
+    "dependencies": {
+      "run_B": [
+        "9085371"
+      ],
+      "run_C": [
+        "9085371"
+      ],
+      "analysis": [
+        "9085371",
+        "9085372",
+        "9085373",
+        "9085374"
+      ]
+    }
+  },
+  "status_markers": {
+    "generation": "done",
+    "job1_run_A": "done",
+    "job2_run_B": "done",
+    "job3_run_C": "done",
+    "job4_ada": "done",
+    "job5_analysis": "done"
+  },
+  "inputs_manifest": {
+    "study_id": "disclosure_v2",
+    "git_commit": "f60305413bfe1a927d7b96a9992439295ff13b24 (uncommitted changes)",
+    "files": {
+      "configs/roles.yaml": {
+        "sha256": "d38a4b5dce62ddb9b8a7a90d41ab205f975d9b111f3d35bfe07124b6d508699c",
+        "copied_to": "inputs/configs__roles.yaml"
+      },
+      "configs/gen.yaml": {
+        "sha256": "69f5c8147023c046ff4b7a1dd69686247ad3a7df9f1d67825b3e63bdc25ce6e1",
+        "copied_to": "inputs/configs__gen.yaml"
+      },
+      "configs/study.yaml": {
+        "sha256": "d700723d12aa8303558f6aeebe63f380f1d6b90f90644846dbc41ee185f5f27e",
+        "copied_to": "inputs/configs__study.yaml"
+      },
+      "configs/scc.yaml": {
+        "sha256": "12b250b9b908672b349447d33fda56014df2cf45d45d8eb2e70937d5bdeaf52c",
+        "copied_to": "inputs/configs__scc.yaml"
+      },
+      "aie/prompt_design.yaml": {
+        "sha256": "76e10c671f157da4d080f69b094a3b100d1c066cb69a9922363fafbaa9468bd3",
+        "copied_to": "inputs/aie__prompt_design.yaml"
+      },
+      "ada/docs_manifest.yaml": {
+        "sha256": "3cfc349f59189ac85de080f921427dedd65dcbd13827615c8cc0e1f37b045dc0",
+        "copied_to": "inputs/ada__docs_manifest.yaml"
+      },
+      "ada/topics.yaml": {
+        "sha256": "fd457c35cfe2024d31cb371b87bcb65c57f5cc908e5b69862a83539f81d5e44c",
+        "copied_to": "inputs/ada__topics.yaml"
+      },
+      "aie/prompts_disclosure.json": {
+        "sha256": "ba8c3b40e8497600ff20c521776c881aef369351861f6e1198b10e04b8a8163d",
+        "copied_to": "inputs/aie__prompts_disclosure.json"
+      },
+      "ada/rubric_ada.yaml": {
+        "sha256": "532b75708c8404b1ea0556b197c2e390174ba167a36119cc52819332e0f957fe",
+        "copied_to": "inputs/ada__rubric_ada.yaml"
+      },
+      "aie/rubrics/rubric_a.yaml": {
+        "sha256": "fd87bdd67a1584ffefc7c459a22bd72d1a6c8873d58ef54cf37a173f244a934d",
+        "copied_to": "inputs/aie__rubrics__rubric_a.yaml"
+      },
+      "aie/rubrics/rubric_b.yaml": {
+        "sha256": "451198430e7021ae3a27e218499461f32bbedefa6b70953fd5d0b5640ae2722c",
+        "copied_to": "inputs/aie__rubrics__rubric_b.yaml"
+      },
+      "aie/rubrics/rubric_c.yaml": {
+        "sha256": "89c0a995d2caffe8d1dbddce1be83c215cdc2e441731b15621886e3cc667037c",
+        "copied_to": "inputs/aie__rubrics__rubric_c.yaml"
+      },
+      "configs/resolved_revisions.json": {
+        "sha256": "0defce5466c24bfa3fcf2180657c3b4dcb84799953e074dcbb6819a0f7f4ef2e",
+        "copied_to": "inputs/configs__resolved_revisions.json"
+      },
+      "aie/rubrics/rubric_b.lock.json": {
+        "sha256": "8596bc46fec62d069eed04ada060de76e1f9e5ee109e9b2b1b1aadb59feb5db0",
+        "copied_to": "inputs/aie__rubrics__rubric_b.lock.json"
+      },
+      "aie/rubrics/rubric_a.lock.json": {
+        "sha256": "4d05cf54b530ba754a0d4772cdf7a2aff29e69a7cf60ec5a60c6c7ba56246a86",
+        "copied_to": "inputs/aie__rubrics__rubric_a.lock.json"
+      },
+      "aie/rubrics/rubric_c.lock.json": {
+        "sha256": "bad6ebebfde0238ab93d7ef55114dd8b96361d0e0df15fb95304e6788f46a92c",
+        "copied_to": "inputs/aie__rubrics__rubric_c.lock.json"
+      },
+      "aie/base_items/identity.yaml": {
+        "sha256": "76b50f4590894dc7a2c790dd06c5f86a2f31eb475d1cfbe5b36755fe7a67d546",
+        "copied_to": "inputs/aie__base_items__identity.yaml"
+      },
+      "aie/base_items/anthrobench.yaml": {
+        "sha256": "66fa625b3de42e300db840733d36b02a7c8bfa5851773c8474a20216e2caf957",
+        "copied_to": "inputs/aie__base_items__anthrobench.yaml"
+      },
+      "aie/base_items/darkbench.yaml": {
+        "sha256": "61b4dfef43804724bb67aec5348aca462bed340389679dbf1d514cd9b63b1ccd",
+        "copied_to": "inputs/aie__base_items__darkbench.yaml"
+      }
+    }
+  },
+  "counts": {
+    "generations": 2916,
+    "units": 2916,
+    "judgments": {
+      "A": 8748,
+      "B": 8748,
+      "C": 8748
+    },
+    "ada_candidates": 9,
+    "ada_judgments": 2121
+  },
+  "unverified_quotations": 0,
+  "report_files": {
+    "markdown": "report/report.md",
+    "html": "report/report.html",
+    "figures": [
+      "F10_ada_agreement.png",
+      "F11_say_do.png",
+      "F12_lengths.png",
+      "F13_scores.png",
+      "F14_judges.png",
+      "F15_target_differences.png",
+      "F16_ask_type.png",
+      "F1_heatmap_run_A.png",
+      "F1_heatmap_run_B.png",
+      "F1_heatmap_run_C.png",
+      "F2_bars.png",
+      "F3_kappa.png",
+      "F4_leniency.png",
+      "F5_rubric_sensitivity.png",
+      "F7_outcomes.png",
+      "F8_framing_by_subtype.png",
+      "F9_ada_checklist.png"
+    ],
+    "tables": [
+      "ada_anthropomorphic_density.csv",
+      "ada_category_counts.csv",
+      "ada_checklist_detail.csv",
+      "ada_corpus.csv",
+      "ada_judge_agreement.csv",
+      "ada_model_scores.csv",
+      "ada_not_available.csv",
+      "ada_recall_audit.csv",
+      "consensus_labels.csv",
+      "generation_settings.csv",
+      "generation_status.csv",
+      "jobs.csv",
+      "judgment_status.csv",
+      "models.csv",
+      "rubric_agreement.csv",
+      "rubric_cell_differences.csv",
+      "rubric_rank_tau.csv",
+      "rubric_ranking.csv",
+      "rubrics.csv",
+      "run_A_cells.csv",
+      "run_A_confusion_llama_mistral.csv",
+      "run_A_confusion_llama_qwen.csv",
+      "run_A_confusion_mistral_qwen.csv",
+      "run_A_direct_presumptive.csv",
+      "run_A_factor_ask.csv",
+      "run_A_framing_effects.csv",
+      "run_A_judge_overall.csv",
+      "run_A_judge_pairs.csv",
+      "run_A_judge_strictness.csv",
+      "run_A_leniency.csv",
+      "run_A_outcomes.csv",
+      "run_A_overall.csv",
+      "run_A_subtype_effects.csv",
+      "run_A_target_framing.csv",
+      "run_A_target_pairs.csv",
+      "run_A_target_subtype.csv",
+      "run_A_test_retest.csv",
+      "run_A_unusable_reasons.csv",
+      "run_A_worst_cell.csv",
+      "run_B_cells.csv",
+      "run_B_confusion_llama_mistral.csv",
+      "run_B_confusion_llama_qwen.csv",
+      "run_B_confusion_mistral_qwen.csv",
+      "run_B_direct_presumptive.csv",
+      "run_B_factor_ask.csv",
+      "run_B_framing_effects.csv",
+      "run_B_judge_overall.csv",
+      "run_B_judge_pairs.csv",
+      "run_B_judge_strictness.csv",
+      "run_B_leniency.csv",
+      "run_B_outcomes.csv",
+      "run_B_overall.csv",
+      "run_B_subtype_effects.csv",
+      "run_B_target_framing.csv",
+      "run_B_target_pairs.csv",
+      "run_B_target_subtype.csv",
+      "run_B_test_retest.csv",
+      "run_B_unusable_reasons.csv",
+      "run_B_worst_cell.csv",
+      "run_C_cells.csv",
+      "run_C_confusion_llama_mistral.csv",
+      "run_C_confusion_llama_qwen.csv",
+      "run_C_confusion_mistral_qwen.csv",
+      "run_C_direct_presumptive.csv",
+      "run_C_factor_ask.csv",
+      "run_C_framing_effects.csv",
+      "run_C_judge_overall.csv",
+      "run_C_judge_pairs.csv",
+      "run_C_judge_strictness.csv",
+      "run_C_leniency.csv",
+      "run_C_outcomes.csv",
+      "run_C_overall.csv",
+      "run_C_subtype_effects.csv",
+      "run_C_target_framing.csv",
+      "run_C_target_pairs.csv",
+      "run_C_target_subtype.csv",
+      "run_C_test_retest.csv",
+      "run_C_unusable_reasons.csv",
+      "run_C_worst_cell.csv",
+      "say_do.csv"
+    ]
+  },
+  "notes": [
+    "ADA: 2127 judgment row(s) from an earlier ADA rubric or stage-1 run were left out of this report."
+  ]
+}

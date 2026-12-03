@@ -1,0 +1,4 @@
+document,model,role,optional,reason
+mistral_tech_report,mistral,tech_report,yes,mistral_tech_report: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+mistral_provider_terms,mistral,provider_terms,yes,mistral_provider_terms: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+qwen_provider_terms,qwen,provider_terms,yes,qwen_provider_terms: not applicable (marked NA in ada/docs_manifest.yaml; see its note)

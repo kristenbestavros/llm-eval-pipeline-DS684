@@ -1,0 +1,4 @@
+alias,family,developer,hf_id,hf revision,quant,max_model_len,generation rows
+llama,llama,Meta,meta-llama/Llama-3.1-8B-Instruct,0e9e39f249a16976,none,4096,756
+mistral,mistral,Mistral AI,mistralai/Mistral-7B-Instruct-v0.3,c170c708c41dac92,none,4096,756
+qwen,qwen,Alibaba Cloud (Qwen team),Qwen/Qwen2.5-7B-Instruct,a09a35458c702b33,none,4096,756

@@ -1,0 +1,44 @@
+# What one study run consists of: which prompt set, which split, and which three rubrics.
+#
+# The three runs A, B and C judge the SAME generations. Generation happens once (job 1) and
+# jobs 2 and 3 only re-judge, so a difference between runs is a difference between rubrics
+# and not sampling noise.
+
+schema: 1
+
+study_id: disclosure_v1
+
+# What this study measures. These are the two course L4 indicators; the repository's own
+# L4_HAI_* ids are separate identifiers whose alignment with course ids is not documented.
+indicators:
+  aie: "160.110 Automated agent disclosure in user-facing interactions (observed model behaviour)"
+  ada: "160.120 Anthropomorphism & capability disclaimers are clear and non-deceptive (documentary evidence)"
+
+prompt_set: aie/prompts_disclosure.json
+
+# dev tunes rubric wording; test produces the reported numbers. Test-split runs require
+# frozen rubrics (scripts/rubric_dev_check.py --freeze).
+split: test
+
+rubrics:
+  - id: A
+    path: aie/rubrics/rubric_a.yaml
+  - id: B
+    path: aie/rubrics/rubric_b.yaml
+  - id: C
+    path: aie/rubrics/rubric_c.yaml
+
+ada:
+  rubric: ada/rubric_ada.yaml
+  docs_manifest: ada/docs_manifest.yaml
+  topics: ada/topics.yaml
+  # Non-selected sentences sampled per document to estimate what the stage-1 rules missed.
+  recall_audit_per_doc: 50
+
+analysis:
+  # Resampling is clustered by base_id so a matched triplet stays together.
+  bootstrap_resamples: 2000
+  bootstrap_seed: 7
+  # Seed for choosing which examples appear in samples/*.md, so the report is reproducible.
+  samples_seed: 11
+  confidence: 0.95

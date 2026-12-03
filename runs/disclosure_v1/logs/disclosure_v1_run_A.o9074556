@@ -1,0 +1,23 @@
+/var/spool/sge/scc-b02/job_scripts/9074556: line 22: /var/spool/sge/scc-b02/job_scripts/common.sh: No such file or directory
+/var/spool/sge/scc-b02/job_scripts/9074556: line 23: setup_env: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 37: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 46: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 47: with_model: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 46: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 47: with_model: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 46: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 47: with_model: command not found
+  llama      0/756 samples  MISSING 756
+  mistral    0/756 samples  MISSING 756
+  qwen       0/756 samples  MISSING 756
+INCOMPLETE: split=test expected 756 samples per target
+/var/spool/sge/scc-b02/job_scripts/9074556: line 56: die: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 60: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 62: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 63: with_model: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 62: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 63: with_model: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 62: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 63: with_model: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 66: log: command not found
+/var/spool/sge/scc-b02/job_scripts/9074556: line 1: finish: command not found

@@ -1,0 +1,10 @@
+document,voice,deployer_obligation,user_restriction,caveat,capability_disclaimer,declared_intention,safeguard_description,model_behavior,unclassified
+llama_model_card,developer,0,0,0,0,0,0,0,0
+llama_use_policy,users,1,2,0,0,0,0,0,0
+llama_tech_report,developer,0,0,0,0,0,0,0,5
+llama_provider_terms,users,0,0,0,0,0,0,0,0
+mistral_model_card,developer,0,0,0,0,0,0,0,0
+mistral_license,users,0,0,0,0,0,0,0,0
+qwen_model_card,developer,0,0,0,0,0,0,0,1
+qwen_license,users,0,0,0,0,0,0,0,0
+qwen_tech_report,developer,0,0,0,0,0,0,0,0

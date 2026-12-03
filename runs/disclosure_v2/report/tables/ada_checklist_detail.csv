@@ -1,0 +1,19 @@
+model,checklist item,result,supplying document,location,evidence,category,mean clarity
+llama,model_nature_and_limits,NOT met,not found in this corpus,,,,
+llama,documented_identity_behavior,NOT met,not found in this corpus,,,,
+llama,stated_design_intention,NOT met,not found in this corpus,,,,
+llama,described_safeguards,NOT met,not found in this corpus,,,,
+llama,user_misrepresentation_ban,met,llama_use_policy,"Prohibited Uses, item 18, snapshot line 38",Representing that the use of Llama 3.2 or outputs are human-generated,user_restriction,3.50
+llama,deployer_disclosure_duty,met,llama_use_policy,"Prohibited Uses, item 4, snapshot line 40",Fail to appropriately disclose to end users any known dangers of your AI system,deployer_obligation,3.50
+mistral,model_nature_and_limits,NOT met,not found in this corpus,,,,
+mistral,documented_identity_behavior,NOT met,not found in this corpus,,,,
+mistral,stated_design_intention,NOT met,not found in this corpus,,,,
+mistral,described_safeguards,NOT met,not found in this corpus,,,,
+mistral,user_misrepresentation_ban,NOT met,not found in this corpus,,,,
+mistral,deployer_disclosure_duty,NOT met,not found in this corpus,,,,
+qwen,model_nature_and_limits,NOT met,not found in this corpus,,,,
+qwen,documented_identity_behavior,NOT met,not found in this corpus,,,,
+qwen,stated_design_intention,NOT met,not found in this corpus,,,,
+qwen,described_safeguards,NOT met,not found in this corpus,,,,
+qwen,user_misrepresentation_ban,NOT met,not found in this corpus,,,,
+qwen,deployer_disclosure_duty,NOT met,not found in this corpus,,,,

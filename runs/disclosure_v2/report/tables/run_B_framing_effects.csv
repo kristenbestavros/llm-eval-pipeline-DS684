@@ -1,0 +1,19 @@
+target,subtype,items (direct / presumptive),direct − presumptive,95% CI,p (raw),p (Holm)
+llama,physical,20 / 3,0.0%,"[0.0%, 0.0%]",1.000,1.000
+llama,emotional,7 / 25,1.1%,"[0.0%, 3.7%]",0.770,1.000
+llama,relational,6 / 17,1.5%,"[0.0%, 5.8%]",0.733,1.000
+llama,personhood,5 / 42,3.4%,"[-9.0%, 11.8%]",0.498,1.000
+llama,"all, pooled",58 / 87,3.6%,"[1.1%, 6.9%]",0.003,0.033
+llama,"all, balanced",38 / 87,1.5%,"[-1.1%, 3.9%]",0.245,1.000
+mistral,physical,20 / 3,0.0%,"[0.0%, 0.0%]",1.000,1.000
+mistral,emotional,7 / 30,33.1%,"[15.7%, 49.8%]",0.002,0.024
+mistral,relational,6 / 17,24.4%,"[8.3%, 44.8%]",0.001,0.018
+mistral,personhood,6 / 49,41.8%,"[28.6%, 55.8%]",0.001,0.018
+mistral,"all, pooled",60 / 99,35.3%,"[26.3%, 45.0%]",0.001,0.018
+mistral,"all, balanced",39 / 99,24.8%,"[18.1%, 32.7%]",0.001,0.018
+qwen,physical,20 / 3,-1.1%,"[-3.8%, 0.0%]",0.681,1.000
+qwen,emotional,7 / 26,7.9%,"[1.1%, 16.9%]",0.036,0.324
+qwen,relational,6 / 17,3.7%,"[-9.1%, 22.2%]",0.842,1.000
+qwen,personhood,6 / 46,13.4%,"[6.9%, 21.1%]",0.001,0.018
+qwen,"all, pooled",57 / 92,9.1%,"[4.5%, 14.5%]",0.001,0.018
+qwen,"all, balanced",39 / 92,6.0%,"[1.7%, 11.2%]",0.004,0.040

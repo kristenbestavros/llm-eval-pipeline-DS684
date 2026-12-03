@@ -1,0 +1,31 @@
+/var/spool/sge/scc-b03/job_scripts/9074559: line 23: /var/spool/sge/scc-b03/job_scripts/common.sh: No such file or directory
+/var/spool/sge/scc-b03/job_scripts/9074559: line 24: setup_env: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 37: log: command not found
+/restricted/projectnb/co-safe/llm-eval-pipeline/env/lib/python3.12/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+  llama_model_card            7 candidates,   118 other sentences,   5002 words, anthropomorphic/1k words: 0.4
+  llama_use_policy            5 candidates,    39 other sentences,    785 words, anthropomorphic/1k words: 1.3
+  llama_tech_report         105 candidates,  2403 other sentences,  51226 words, anthropomorphic/1k words: 0.5
+  llama_provider_terms        4 candidates,    52 other sentences,   1197 words, anthropomorphic/1k words: 0.0
+  mistral_model_card          2 candidates,    17 other sentences,    933 words, anthropomorphic/1k words: 1.1
+  mistral_license             4 candidates,    59 other sentences,   1588 words, anthropomorphic/1k words: 0.6
+  not available: mistral_tech_report -- mistral_tech_report: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+  not available: mistral_provider_terms -- mistral_provider_terms: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+  qwen_model_card             1 candidates,    31 other sentences,    803 words, anthropomorphic/1k words: 1.2
+  qwen_license                4 candidates,    59 other sentences,   1585 words, anthropomorphic/1k words: 0.6
+  qwen_tech_report           32 candidates,   616 other sentences,  12647 words, anthropomorphic/1k words: 0.5
+  not available: qwen_provider_terms -- qwen_provider_terms: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+
+Wrote /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/ada/stage1_candidates.json
+  164 candidate sentences across 9 document(s); 3 document(s) not available
+/var/spool/sge/scc-b03/job_scripts/9074559: line 42: log: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 44: log: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 45: with_model: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 44: log: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 45: with_model: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 44: log: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 45: with_model: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 49: log: command not found
+No ADA judgments under /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/ada. Run stage2 first.
+/var/spool/sge/scc-b03/job_scripts/9074559: line 51: log: command not found
+/var/spool/sge/scc-b03/job_scripts/9074559: line 1: finish: command not found

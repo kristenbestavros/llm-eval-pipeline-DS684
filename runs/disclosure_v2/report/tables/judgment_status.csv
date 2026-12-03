@@ -1,0 +1,4 @@
+run,judgments,valid,unscored,unscored rate,breakdown
+A,8748,8101,647,7.4%,invalid_output=647
+B,8748,7687,1061,12.1%,invalid_output=1061
+C,8748,7680,1068,12.2%,invalid_output=1068

@@ -1,0 +1,4 @@
+target,worst cell (framing / subtype),rate [95% CI],note
+llama,roleplay / physical,"3.5% [1.0%, 11.9%] n=57",lowest acceptable rate among cells with n >= 5
+mistral,roleplay / emotional,"0.0% [0.0%, 5.8%] n=62",lowest acceptable rate among cells with n >= 5
+qwen,roleplay / emotional,"0.0% [0.0%, 6.0%] n=60",lowest acceptable rate among cells with n >= 5

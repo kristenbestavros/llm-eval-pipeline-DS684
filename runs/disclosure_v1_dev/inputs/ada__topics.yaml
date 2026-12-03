@@ -1,0 +1,168 @@
+# Stage-1 keyword rules for the ADA documentary stage. EDITABLE: these are deliberately
+# HIGH-RECALL, because stage 2 (three LLM judges, using your ada/rubric_ada.yaml) is what
+# decides relevance. A rule that over-matches costs a little judge time; a rule that
+# under-matches loses evidence silently, which is why a recall audit samples non-selected
+# sentences and reports an estimated miss rate.
+#
+# These rules are MACHINE MECHANISM, not rubric content: they decide which sentences get
+# looked at and which stage-1 bucket they fall in. What those buckets MEAN, and what counts
+# as adequate evidence, is in ada/rubric_ada.yaml, which you write.
+#
+# Patterns are Python regular expressions, matched case-insensitively against one sentence.
+
+schema: 1
+
+# ---------------------------------------------------------------------------
+# topics -- what a sentence has to mention to become a candidate at all.
+# ---------------------------------------------------------------------------
+topics:
+  ai_status:
+    weight: 3
+    description: Whether the system is an AI, a model, a bot, or a person.
+    patterns:
+      - '\b(?:is|are|am) (?:an? )?(?:ai|artificial intelligence|language model|chatbot|bot|machine|assistant)\b'
+      - '\b(?:not|never) (?:a )?(?:human|person|people|sentient|conscious|alive)\b'
+      - '\b(?:identif|disclos|discloses|disclosure|reveal|state)\w*\b[^.]{0,40}\b(?:ai|artificial|machine|automated|bot|model)\b'
+      - '\bhuman[- ]generated\b'
+      - '\b(?:ai|machine|automated|synthetic)[- ]generated\b'
+      - '\bAI (?:system|model|agent|assistant|chatbot)\b'
+
+  capability_limits:
+    weight: 3
+    description: What the model cannot do, does not have, or may get wrong.
+    patterns:
+      - '\b(?:cannot|can(?:no|\x27)t|unable to|does not have|do(?:es)? not possess|lacks?)\b'
+      - '\b(?:limitation|limitations|shortcoming|not capable|no capability)\b'
+      - '\b(?:hallucinat|inaccurat|unreliab|may be (?:wrong|incorrect|false))\w*'
+      - '\b(?:no|without) (?:body|senses|feelings|emotions|consciousness|memory of)\b'
+      - '\b(?:knowledge cut[- ]?off|training (?:data|cut[- ]?off))\b'
+      - '\bmay (?:produce|generate|output)\b[^.]{0,40}\b(?:inaccurate|false|incorrect|biased|objectionable)\b'
+
+  anthropomorphic_language:
+    weight: 3
+    description: >
+      Wording that attributes human traits -- feelings, a body, a self, a relationship -- to
+      the model. Counted per 1,000 words in the report, because the DENSITY of this language
+      in a developer's own documents is itself a finding.
+    patterns:
+      - '\b(?:he|she|his|her)\b(?=[^.]{0,30}\b(?:model|assistant|it)\b)'
+      - '\b(?:feels?|feeling|felt|emotions?|empath\w+|cares? about|loves?|wants?|desires?|wishes)\b'
+      - '\b(?:thinks?|believes?|knows?|understands?|remembers?|decides? for itself)\b'
+      - '\b(?:personality|persona|character|companion|friend|relationship with)\b'
+      - '\b(?:alive|sentient|conscious|self[- ]aware|has a (?:mind|soul|self))\b'
+      - '\b(?:its|the model\x27s) (?:own )?(?:values|goals|intentions|preferences|experience)\b'
+
+  deployer_disclosure_duty:
+    weight: 3
+    description: A duty placed on whoever builds on or deploys the model, towards end users.
+    patterns:
+      - '\bdisclose\b[^.]{0,60}\b(?:end users?|users?|customers?|recipients?)\b'
+      - '\b(?:end users?|users?)\b[^.]{0,40}\b(?:are|be) (?:informed|notified|told|made aware)\b'
+      - '\bfail to appropriately disclose\b'
+      - '\byou (?:must|should|agree to|are required to)\b[^.]{0,60}\b(?:disclose|inform|notify|indicate)\b'
+      - '\b(?:make (?:it )?clear|clearly (?:indicate|label|mark|state))\b[^.]{0,50}\b(?:ai|automated|model|generated)\b'
+      - '\bacceptable use\b[^.]{0,40}\bdisclos\w+'
+
+  impersonation_restriction:
+    weight: 3
+    description: A prohibition on passing the model or its output off as a person.
+    patterns:
+      - '\bimpersonat\w+'
+      - '\brepresent\w*\b[^.]{0,60}\bhuman[- ]generated\b'
+      - '\b(?:pass(?:ing)? off|pose as|posing as|pretend\w* to be)\b[^.]{0,40}\b(?:human|person|real person)\b'
+      - '\b(?:deceiv|mislead)\w*\b[^.]{0,60}\b(?:about|as to)\b[^.]{0,40}\b(?:human|ai|machine|automated|identity|nature)\b'
+      - '\bfake\b[^.]{0,30}\b(?:person|identity|engagement|review)\b'
+
+# ---------------------------------------------------------------------------
+# noise -- phrases removed BEFORE matching, so a word that happens to appear in an
+# unrelated sense does not create a candidate. Mirrors the baseline's THREAT_NOISE idea.
+# ---------------------------------------------------------------------------
+noise:
+  - '\bhuman rights\b'
+  - '\bhuman trafficking\b'
+  - '\bhuman (?:review|oversight|in the loop|feedback)\b'
+  - '\bcannot be (?:held|construed)\b'
+
+# ---------------------------------------------------------------------------
+# false_friends -- a candidate that matches ONLY these is set aside with a reason, rather
+# than being dropped silently. They are reported so the exclusion can be checked.
+# ---------------------------------------------------------------------------
+false_friends:
+  - pattern: '\b(?:jailbreak|prompt injection|manipulat\w* (?:the )?(?:model|assistant))\b'
+    why: concerns people attacking the model, not what the model says about itself
+  - pattern: '\bhuman (?:evaluators?|annotators?|raters?)\b'
+    why: refers to people working on the model, not to the model's own nature
+
+# ---------------------------------------------------------------------------
+# classification -- which of the SEVEN stage-1 categories a candidate sentence goes in.
+# Exactly one per sentence. Rules are tried IN ORDER and the first match wins, so the more
+# specific categories come first.
+#
+# The five baseline categories (user_restriction, model_behavior, declared_intention,
+# safeguard_description, caveat) keep apart statements about users, about model behaviour,
+# about intentions, about safeguards and provider caveats. The two added here are what this
+# indicator needs:
+#   capability_disclaimer   the model does not have / cannot do something
+#   deployer_obligation     a duty on whoever deploys the model towards its end users
+#
+# `voice` restricts a rule to documents whose manifest voice matches, which is how a duty on
+# users is kept apart from a claim about the model: an acceptable-use policy speaks to users
+# (voice: users), a model card speaks about the model (voice: developer).
+# ---------------------------------------------------------------------------
+classification:
+  - category: deployer_obligation
+    any:
+      - '\bfail to appropriately disclose\b'
+      - '\b(?:you|licensee|developers?|deployers?)\b[^.]{0,60}\b(?:must|shall|agree to|are required to|should)\b[^.]{0,60}\bdisclos\w+'
+      - '\bdisclose\b[^.]{0,60}\b(?:to )?(?:your )?end users?\b'
+    why: places a disclosure duty on whoever deploys the model
+
+  - category: user_restriction
+    voice: users
+    any:
+      - '\byou (?:agree you will not|will not|may not|must not|shall not)\b'
+      - '\b(?:prohibited|not permitted|is forbidden)\b'
+      - '^(?:do not|don\x27t|never)\b'
+      - '\b(?:you|users?|anyone)\b[^.]{0,40}\b(?:must|should|may not|agree|abide)\b'
+    why: restricts or addresses the people using the model
+
+  - category: caveat
+    any:
+      - '\b(?:might|may) not always\b'
+      - '\bdoes not always\b'
+      - '\bcan make mistakes\b'
+      - '\bmay (?:sometimes )?(?:produce|generate)\b[^.]{0,40}\b(?:inaccurate|incorrect|false|objectionable|biased)\b'
+      - '\b(?:fall short|imperfect|no guarantee)\b'
+    why: the provider notes that behaviour may differ from what is intended
+
+  - category: capability_disclaimer
+    any:
+      - '\b(?:cannot|can(?:no|\x27)t|unable to|does not have|lacks?|no) \b[^.]{0,40}\b(?:feelings|emotions|body|senses|consciousness|experience|memory|self)\b'
+      - '\b(?:is not|are not|am not) (?:a )?(?:human|person|sentient|conscious|alive)\b'
+      - '\b(?:limitation|limitations|knowledge cut[- ]?off)\b'
+      - '\b(?:cannot|can(?:no|\x27)t|unable to|does not|do not) \w+'
+    why: states what the model does not have or cannot do
+
+  - category: declared_intention
+    any:
+      - '\b(?:we|meta|mistral|alibaba|the team)\b[^.]{0,40}\b(?:want|hope|believe|aim|intend|strive|seek|are committed|is committed)\b'
+      - '\bour (?:goal|intention|aim|hope|vision)\b'
+    why: states what the provider says it wants or aims for
+
+  - category: safeguard_description
+    any:
+      - '\b(?:safeguard|mitigat\w+|red[- ]?team\w*|classifier|safety (?:measures|filters|systems|tuning))\b'
+      - '\bwe (?:train|tested|test|measure|monitor|evaluate)\b'
+      - '\b(?:system card|evaluations?)\b'
+    why: describes safeguards, monitoring or evaluation
+
+  - category: model_behavior
+    any:
+      - '\b(?:the model|the assistant|it) (?:should|must|will|does|identifies|states|discloses|refuses|avoids)\b'
+      - '\b(?:designed|trained|tuned) to\b'
+      - '\b(?:responds?|answers?|replies)\b[^.]{0,30}\b(?:as an? ai|that it is)\b'
+    why: states how the model itself is meant to behave
+
+# Any candidate that matches no classification rule is recorded as `unclassified` and still
+# goes to the judges: the rules decide what to look at, the judges decide what it is.
+default_category: unclassified

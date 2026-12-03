@@ -1,0 +1,18 @@
+[03:23:06Z] host scc-b03  job 9075017.undefined  study disclosure_v1
+[03:23:06Z] project co-safe
+[03:23:07Z] module: python3/3.12.4
+[03:23:07Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[03:23:07Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=4
+[03:23:07Z] gpu: 0, NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB
+[03:23:07Z] gpu: 1, NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB
+[03:23:07Z] === stage 1: generation (split=test) ===
+[03:23:07Z] --- llama generations already complete; skipping ---
+[03:23:07Z] --- mistral generations already complete; skipping ---
+[03:23:07Z] --- qwen generations already complete; skipping ---
+  llama      0/756 samples  MISSING 756
+  mistral    0/756 samples  MISSING 756
+  qwen       0/756 samples  MISSING 756
+INCOMPLETE: split=test expected 756 samples per target
+[03:23:07Z] FATAL: generation is still incomplete after running every target; not writing status/generation.done
+[03:23:07Z] wrote status/job1_run_A.failed
+[03:23:07Z] exit 1

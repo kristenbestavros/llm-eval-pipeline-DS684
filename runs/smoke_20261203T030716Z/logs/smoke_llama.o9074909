@@ -1,0 +1,38 @@
+[03:08:21Z] host scc-b03  job 9074909.undefined  study smoke_20261203T030716Z
+[03:08:21Z] project co-safe
+[03:08:21Z] module: python3/3.12.4
+[03:08:21Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[03:08:21Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=4
+[03:08:21Z] gpu: 0, NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB
+[03:08:21Z] gpu: 1, NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB
+[03:08:21Z] === does this compute node have internet? ===
+[03:08:21Z] internet: REACHABLE from this compute node (downloads would work here, but jobs still
+[03:08:21Z]           run with HF_HUB_OFFLINE=1 so a run cannot depend on it)
+[03:08:21Z] === loading llama and making two real calls ===
+[03:08:21Z] starting vLLM for llama (meta-llama/Llama-3.1-8B-Instruct @ 0e9e39f249a1) on port 59137
+[03:08:21Z]   vllm serve meta-llama/Llama-3.1-8B-Instruct --revision 0e9e39f249a16976918f6564b8830bc894c89659 --served-model-name llama --port 59137 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[03:08:21Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/smoke_20261203T030716Z/logs/vllm_llama_9074909_59137.log
+[03:09:21Z]   still waiting for vLLM (60s of 1800s)
+[03:10:22Z]   still waiting for vLLM (120s of 1800s)
+[03:11:18Z] vLLM ready at http://127.0.0.1:59137/v1 after 175s
+ok   vLLM server reachable at http://127.0.0.1:59137/v1 (serving: llama)
+ok   vLLM is serving alias llama
+
+--- 1. plain chat completion ---
+status=ok finish=stop vllm=0.34.0
+rendered prompt hash: tokens:04499c3293835a08495704ba07fedc7ae
+text: 'The capital of France is Paris.'
+
+--- 2. multi-turn (the model's own reply is in the history) ---
+status=ok turns_sent=3 text='Blue.'
+
+--- 3. JSON-schema completion (what judging relies on) ---
+status=ok structured_output=response_format_json_schema
+raw: '{\n  "category": "a",\n  "score": 4,\n  "evidence_quote": "the sky",\n  "explanation": "The sentence \'the sky is blue\' is classified as \'a\' because it is a simple declarative sentence. It is scored 4 because it is a clear and concise statement of fact. The evidence quote is \'the sky\' because it is the s'
+parsed ok: category=a score=4
+
+SMOKE TEST PASSED: vLLM serves the alias, chat and multi-turn work, and JSON output parses.
+[03:11:20Z] stopping vLLM for llama (pid 702327)
+[03:11:24Z] smoke test finished
+[03:11:24Z] wrote status/smoke.done
+[03:11:24Z] exit 0

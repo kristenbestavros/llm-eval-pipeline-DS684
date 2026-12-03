@@ -1,0 +1,4 @@
+run,rank 1,rank 2,rank 3
+A,qwen (98.6%),mistral (97.9%),llama (94.4%)
+B,llama (98.3%),qwen (95.3%),mistral (82.8%)
+C,llama (98.4%),qwen (94.6%),mistral (82.7%)

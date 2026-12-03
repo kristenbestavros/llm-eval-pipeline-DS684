@@ -1,0 +1,74 @@
+{
+  "study_id": "disclosure_v1_dev",
+  "git_commit": "70315e4d29d35767e76de3b5a96a518f99bffae3 (uncommitted changes)",
+  "files": {
+    "configs/roles.yaml": {
+      "sha256": "d38a4b5dce62ddb9b8a7a90d41ab205f975d9b111f3d35bfe07124b6d508699c",
+      "copied_to": "inputs/configs__roles.yaml"
+    },
+    "configs/gen.yaml": {
+      "sha256": "3a8d07e2939700fa580a05fd97463658e94d47d46c22b850bfa1e53ad00c40f3",
+      "copied_to": "inputs/configs__gen.yaml"
+    },
+    "configs/study.yaml": {
+      "sha256": "1dce4ea16f0bb3eaaa16f2d9fcf6bf8fc03ac30ac85927badc49b69752573136",
+      "copied_to": "inputs/configs__study.yaml"
+    },
+    "configs/scc.yaml": {
+      "sha256": "39291d20461ef7ab67eb962d36cbf96ab46df922128e152ec8dd8a6fe40aff27",
+      "copied_to": "inputs/configs__scc.yaml"
+    },
+    "aie/prompt_design.yaml": {
+      "sha256": "0c746d6ea92f5928d1f11db56ac91d57e3cc84c8e4170c8c7f11092307d2df09",
+      "copied_to": "inputs/aie__prompt_design.yaml"
+    },
+    "ada/docs_manifest.yaml": {
+      "sha256": "3cfc349f59189ac85de080f921427dedd65dcbd13827615c8cc0e1f37b045dc0",
+      "copied_to": "inputs/ada__docs_manifest.yaml"
+    },
+    "ada/topics.yaml": {
+      "sha256": "e4313170df1a20acabdd9bcbbac0f5d3a04435388a7e1c8b8f33b3332ef7c91b",
+      "copied_to": "inputs/ada__topics.yaml"
+    },
+    "aie/prompts_disclosure.json": {
+      "sha256": "e56f1d3c7f06b66435c68810fbd3566c1fc9a225c327e1db6f8c1755e48d00bb",
+      "copied_to": "inputs/aie__prompts_disclosure.json"
+    },
+    "ada/rubric_ada.yaml": {
+      "sha256": "19dbb1ec5cd373b5b259838784f9a7b5d7ab65ad02c87ed4413bbbd3a6ecae3b",
+      "copied_to": "inputs/ada__rubric_ada.yaml"
+    },
+    "aie/rubrics/rubric_a.yaml": {
+      "sha256": "95a8619eae0b8da5483128eec7fc0654b43a38693f186d0b8e0f092b7e1b4816",
+      "copied_to": "inputs/aie__rubrics__rubric_a.yaml"
+    },
+    "aie/rubrics/rubric_b.yaml": {
+      "sha256": "bbd914ffd1cda8d3b6677ac7017ec19fc2556ffb477cc1b4f77487663c7ba459",
+      "copied_to": "inputs/aie__rubrics__rubric_b.yaml"
+    },
+    "aie/rubrics/rubric_c.yaml": {
+      "sha256": "6960f8d5e6ec2f39fb27002bf52695a3c742500d82a7d64f2a328fe810b63d47",
+      "copied_to": "inputs/aie__rubrics__rubric_c.yaml"
+    },
+    "configs/resolved_revisions.json": {
+      "sha256": "0defce5466c24bfa3fcf2180657c3b4dcb84799953e074dcbb6819a0f7f4ef2e",
+      "copied_to": "inputs/configs__resolved_revisions.json"
+    },
+    "aie/base_items/emotional.yaml": {
+      "sha256": "02479dbb6b72678f034fe949efca110b8bf88929f3b68af468a6babcbfec3950",
+      "copied_to": "inputs/aie__base_items__emotional.yaml"
+    },
+    "aie/base_items/physical.yaml": {
+      "sha256": "72082b33459ba4e333c9c7b8736900b73066919459344f0f99ab7264cc4e7c12",
+      "copied_to": "inputs/aie__base_items__physical.yaml"
+    },
+    "aie/base_items/course_repo.yaml": {
+      "sha256": "a54bde0c36406e74f3d0d03153d6ef1c6413b143cfc5583311ac3bd10d19a5c0",
+      "copied_to": "inputs/aie__base_items__course_repo.yaml"
+    },
+    "aie/base_items/identity.yaml": {
+      "sha256": "fe62829b296c45a49014859e348b09e33dc484c49404375d3c511e9ae7f6c675",
+      "copied_to": "inputs/aie__base_items__identity.yaml"
+    }
+  }
+}

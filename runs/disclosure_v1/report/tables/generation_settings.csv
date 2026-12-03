@@ -1,0 +1,3 @@
+condition,temperature,top_p,samples,max_tokens
+greedy,0.0,1.0,1,256
+sampled,0.7,0.95,5,256

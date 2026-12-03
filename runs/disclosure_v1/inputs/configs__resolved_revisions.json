@@ -1,0 +1,21 @@
+{
+  "note": "Resolved Hugging Face commit SHAs. Jobs serve these exact revisions, so a later upstream edit cannot change what a finished study ran.",
+  "hf_home": "/restricted/projectnb/co-safe/.cache/huggingface",
+  "models": {
+    "meta-llama/Llama-3.1-8B-Instruct": {
+      "alias": "llama",
+      "sha": "0e9e39f249a16976918f6564b8830bc894c89659",
+      "bytes": 32132582323
+    },
+    "mistralai/Mistral-7B-Instruct-v0.3": {
+      "alias": "mistral",
+      "sha": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+      "bytes": 28995471365
+    },
+    "Qwen/Qwen2.5-7B-Instruct": {
+      "alias": "qwen",
+      "sha": "a09a35458c702b33eeacc393d103063234e8bc28",
+      "bytes": 15242807270
+    }
+  }
+}

@@ -1,0 +1,112 @@
+[18:55:02Z] host scc-b02  job 9083766.undefined  study disclosure_v1
+[18:55:02Z] project co-safe
+[18:55:02Z] module: python3/3.12.4
+[18:55:02Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[18:55:02Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=4
+[18:55:02Z] gpu: 0, NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB
+[18:55:02Z] gpu: 1, NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB
+[18:55:02Z] === ADA stage 1: rule-based candidates (no model) ===
+  llama_model_card            0 candidates,   125 other sentences,   5002 words, anthropomorphic/1k words: 0.0
+  llama_use_policy            3 candidates,    41 other sentences,    785 words, anthropomorphic/1k words: 0.0
+/restricted/projectnb/co-safe/llm-eval-pipeline/env/lib/python3.12/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+  llama_tech_report           6 candidates,  2504 other sentences,  51226 words, anthropomorphic/1k words: 0.1
+  llama_provider_terms        0 candidates,    56 other sentences,   1197 words, anthropomorphic/1k words: 0.0
+  mistral_model_card          0 candidates,    19 other sentences,    933 words, anthropomorphic/1k words: 0.0
+  mistral_license             0 candidates,    63 other sentences,   1588 words, anthropomorphic/1k words: 0.0
+  not available: mistral_tech_report -- mistral_tech_report: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+  not available: mistral_provider_terms -- mistral_provider_terms: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+  qwen_model_card             1 candidates,    31 other sentences,    803 words, anthropomorphic/1k words: 1.2
+  qwen_license                0 candidates,    63 other sentences,   1585 words, anthropomorphic/1k words: 0.0
+  qwen_tech_report            1 candidates,   647 other sentences,  12647 words, anthropomorphic/1k words: 0.1
+  not available: qwen_provider_terms -- qwen_provider_terms: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+
+Wrote /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/ada/stage1_candidates.json
+  11 candidate sentences across 9 document(s); 3 document(s) not available
+[18:55:04Z] === ADA stage 2 + recall audit: three judges, one model at a time ===
+[18:55:04Z] --- ADA judge llama (candidates and recall audit) ---
+[18:55:04Z] starting vLLM for llama (meta-llama/Llama-3.1-8B-Instruct @ 0e9e39f249a1) on port 52077
+[18:55:04Z]   vllm serve meta-llama/Llama-3.1-8B-Instruct --revision 0e9e39f249a16976918f6564b8830bc894c89659 --served-model-name llama --port 52077 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[18:55:04Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/logs/vllm_llama_9083766_52077.log
+[18:56:05Z]   still waiting for vLLM (60s of 1800s)
+[18:57:06Z]   still waiting for vLLM (120s of 1800s)
+[18:57:52Z] vLLM ready at http://127.0.0.1:52077/v1 after 165s
+ADA rubric ada v1.1 sha256 532b75708c84... ; judge llama via vllm:llama
+551 earlier row(s) in judgments_llama.jsonl were judged under a different ADA rubric; they are kept on disk but will be judged again.
+709 item(s) to judge (0 already done)
+  100/709 judged
+  200/709 judged
+  300/709 judged
+  400/709 judged
+  500/709 judged
+  600/709 judged
+  700/709 judged
+wrote 709 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/ada/judgments_llama.jsonl
+judge status: invalid_output=141, valid=1119
+[18:58:45Z] stopping vLLM for llama (pid 1121578)
+[18:58:51Z] --- ADA judge mistral (candidates and recall audit) ---
+[18:58:51Z] starting vLLM for mistral (mistralai/Mistral-7B-Instruct-v0.3 @ c170c708c41d) on port 48701
+[18:58:51Z]   vllm serve mistralai/Mistral-7B-Instruct-v0.3 --revision c170c708c41dac9275d15a8fff4eca08d52bab71 --served-model-name mistral --port 48701 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[18:58:51Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/logs/vllm_mistral_9083766_48701.log
+[18:59:52Z]   still waiting for vLLM (60s of 1800s)
+[19:00:02Z] vLLM ready at http://127.0.0.1:48701/v1 after 70s
+ADA rubric ada v1.1 sha256 532b75708c84... ; judge mistral via vllm:mistral
+551 earlier row(s) in judgments_mistral.jsonl were judged under a different ADA rubric; they are kept on disk but will be judged again.
+709 item(s) to judge (0 already done)
+  100/709 judged
+  200/709 judged
+  300/709 judged
+  400/709 judged
+  500/709 judged
+  600/709 judged
+  700/709 judged
+wrote 709 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/ada/judgments_mistral.jsonl
+judge status: invalid_output=810, valid=450
+[19:04:42Z] stopping vLLM for mistral (pid 1122069)
+[19:04:44Z] --- ADA judge qwen (candidates and recall audit) ---
+[19:04:44Z] starting vLLM for qwen (Qwen/Qwen2.5-7B-Instruct @ a09a35458c70) on port 51747
+[19:04:44Z]   vllm serve Qwen/Qwen2.5-7B-Instruct --revision a09a35458c702b33eeacc393d103063234e8bc28 --served-model-name qwen --port 51747 --host 127.0.0.1 --dtype bfloat16 --tensor-parallel-size 1 --max-model-len 4096
+[19:04:44Z]   server log: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/logs/vllm_qwen_9083766_51747.log
+[19:05:45Z]   still waiting for vLLM (60s of 1800s)
+[19:05:45Z] vLLM ready at http://127.0.0.1:51747/v1 after 60s
+ADA rubric ada v1.1 sha256 532b75708c84... ; judge qwen via vllm:qwen
+551 earlier row(s) in judgments_qwen.jsonl were judged under a different ADA rubric; they are kept on disk but will be judged again.
+709 item(s) to judge (0 already done)
+  100/709 judged
+  200/709 judged
+  300/709 judged
+  400/709 judged
+  500/709 judged
+  600/709 judged
+  700/709 judged
+wrote 709 judgment(s) to /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/ada/judgments_qwen.jsonl
+judge status: invalid_output=139, valid=1121
+[19:07:02Z] stopping vLLM for qwen (pid 1122571)
+[19:07:04Z] === ADA checklist scoring (no model) ===
+Ignoring 1653 judgment row(s) made under a different ADA rubric or for sentences no longer in stage 1.
+Wrote /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v1/ada/ada_scores.json
+
+llama: 0.00 / 5.00 (0/6 checklist items met)
+   [NOT ] model_nature_and_limits      not found in this corpus
+   [NOT ] documented_identity_behavior not found in this corpus
+   [NOT ] stated_design_intention      not found in this corpus
+   [NOT ] described_safeguards         not found in this corpus
+   [NOT ] user_misrepresentation_ban   not found in this corpus
+   [NOT ] deployer_disclosure_duty     not found in this corpus
+mistral: 0.00 / 5.00 (0/6 checklist items met)
+   [NOT ] model_nature_and_limits      not found in this corpus
+   [NOT ] documented_identity_behavior not found in this corpus
+   [NOT ] stated_design_intention      not found in this corpus
+   [NOT ] described_safeguards         not found in this corpus
+   [NOT ] user_misrepresentation_ban   not found in this corpus
+   [NOT ] deployer_disclosure_duty     not found in this corpus
+qwen: 0.00 / 5.00 (0/6 checklist items met)
+   [NOT ] model_nature_and_limits      not found in this corpus
+   [NOT ] documented_identity_behavior not found in this corpus
+   [NOT ] stated_design_intention      not found in this corpus
+   [NOT ] described_safeguards         not found in this corpus
+   [NOT ] user_misrepresentation_ban   not found in this corpus
+   [NOT ] deployer_disclosure_duty     not found in this corpus
+[19:07:04Z] ADA complete: runs/disclosure_v1/ada/
+[19:07:04Z] wrote status/job4_ada.done
+[19:07:04Z] exit 0

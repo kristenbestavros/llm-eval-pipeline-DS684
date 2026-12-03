@@ -1,0 +1,128 @@
+setup report -- 2026-12-03 21:17:45Z
+host: scc4   repo: /restricted/projectnb/co-safe/llm-eval-pipeline-DS684
+
+
+=== 1. environment ===
+info  hostname                           scc4
+PASS  grid engine                        qsub/qstat available
+PASS  login node                         not inside a batch job (downloads and tests only; no inference here)
+PASS  modules                            module command available
+PASS  module load                        python3/3.12.4
+info  python after modules               /share/pkg.8/python3/3.12.4/install/bin/python3 (Python 3.12.4)
+PASS  job resources                      filled 0 value(s): none (confirm with qgpus)
+PASS  scc.yaml project                   co-safe
+PASS  scc.yaml env_dir                   /restricted/projectnb/co-safe/llm-eval-pipeline/env
+PASS  scc.yaml hf_home                   /restricted/projectnb/co-safe/.cache/huggingface
+info  project space                      /restricted/projectnb/co-safe/.cache: 737G free of 880G
+info  qgpus                              GPU types recorded in runs/env_report.txt
+
+=== 2. python environment ===
+PASS  env create                         already present at /restricted/projectnb/co-safe/llm-eval-pipeline/env
+PASS  python                             Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+PASS  pip install                        requirements-study.txt installed
+PASS  requirements.lock                  wrote requirements.lock (213 packages)
+PASS  imports                            yaml, requests, numpy, matplotlib, pymupdf, vllm all import
+
+=== 3. Hugging Face access ===
+PASS  hf token                           existing huggingface-cli login at /usr4/dl4ds/kbest/.cache/huggingface/token
+PASS  hf token                           no failures
+PASS  llama access                       meta-llama/Llama-3.1-8B-Instruct @ 0e9e39f249a1 (gated: manual)
+PASS  mistral access                     mistralai/Mistral-7B-Instruct-v0.3 @ c170c708c41d
+PASS  qwen access                        Qwen/Qwen2.5-7B-Instruct @ a09a35458c70
+PASS  gated repo access                  no failures
+
+=== 4. model weights ===
+PASS  weights                            downloaded and configs/resolved_revisions.json written
+
+=== 5. datasets and documents ===
+PASS  datasets                           R-U-A-Robot and AnthroBench cached in aie/external/ with sha256 and licences
+PASS  prompt sources                     every committed prompt matches its upstream row
+PASS  ada snapshots                      9 document(s) available; see runs/env_report.txt
+
+=== 6. configuration and rubrics ===
+PASS  configs and rubrics                all validated (details above)
+
+=== 7. offline tests ===
+PASS  unit tests                         Ran 93 tests passed (mock provider, no network)
+
+=== summary ===
+info  totals                             21 passed, 0 failed, 0 warning(s)
+
+--- module -t avail python3 ---
+python3/3.10.12
+python3/3.10.5
+python3/3.12.4
+python3/3.13.8
+python3/3.6.10
+python3/3.6.12
+python3/3.6.5
+python3/3.6.9
+python3/3.7.10
+python3/3.7.3
+python3/3.7.5
+python3/3.7.7
+python3/3.7.9
+python3/3.8.10
+python3/3.8.10.clean
+python3/3.8.16
+python3/3.8.3
+python3/3.8.6
+python3/3.9.4
+python3/3.9.9
+--- df -Ph /restricted/projectnb/co-safe/.cache ---
+Filesystem                   Size  Used Avail Use% Mounted on
+scc-fs7vp:/gpfs4/rprojectnb  880G  144G  737G  17% /restricted/projectnb
+--- quota -s ---
+Home Directory Usage and Quota:
+Name           GB    quota    limit in_doubt    grace |    files    quota    limit in_doubt    grace
+kbest     2.60558     10.0     11.0      0.0     none |   30,083  200,000  200,000        0     none
+--- qgpus ---
+gpu_type  total  in_use  available
+--------  -----  ------  ---------
+A100          5      3      2
+A100-80G     24     11      9
+A40          68     37     29
+A6000        75     65     10
+H200         32     18     14
+K40m         14      1     13
+L40           6      3      3
+L40S        118     85     33
+P100         28      7     21
+P100-16G     23     13     10
+RTX6000       5      2      3
+RTX6000ada     30     20      7
+RTX8000       8      0      8
+RTXP6000     21     17      4
+TitanV        8      0      8
+TitanXp      10      0     10
+V100         65     22     43
+V100-32G      4      0      4
+kept     llama_model_card.md  (its hash and retrieval date are the evidence; --refresh to replace)
+kept     llama_3_2_use_policy.md  (its hash and retrieval date are the evidence; --refresh to replace)
+kept     llama_tech_report.pdf  (its hash and retrieval date are the evidence; --refresh to replace)
+kept     llama_provider_terms.txt  (its hash and retrieval date are the evidence; --refresh to replace)
+kept     mistral_model_card.md  (its hash and retrieval date are the evidence; --refresh to replace)
+kept     mistral_license.md  (its hash and retrieval date are the evidence; --refresh to replace)
+SKIPPED  mistral_tech_report: mistral_tech_report: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+SKIPPED  mistral_provider_terms: mistral_provider_terms: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+kept     qwen_model_card.md  (its hash and retrieval date are the evidence; --refresh to replace)
+kept     qwen_license.txt  (its hash and retrieval date are the evidence; --refresh to replace)
+kept     qwen_tech_report.pdf  (its hash and retrieval date are the evidence; --refresh to replace)
+SKIPPED  qwen_provider_terms: qwen_provider_terms: not applicable (marked NA in ada/docs_manifest.yaml; see its note)
+
+0 fetched, 9 kept, 3 not available.
+Documents that are not available are reported as such in the ADA findings; fill in any TODOs in ada/docs_manifest.yaml to include them (NA entries are deliberately not applicable).
+........................................................................................./share/pkg.8/python3/3.12.4/install/lib/python3.12/unittest/case.py:638: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=0, laddr=('127.0.0.1', 46197)>
+  self.doCleanups()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./share/pkg.8/python3/3.12.4/install/lib/python3.12/unittest/case.py:638: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=0, laddr=('127.0.0.1', 36185)>
+  self.doCleanups()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+../share/pkg.8/python3/3.12.4/install/lib/python3.12/unittest/case.py:638: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=0, laddr=('127.0.0.1', 41399)>
+  self.doCleanups()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.
+----------------------------------------------------------------------
+Ran 93 tests in 21.028s
+
+OK

@@ -1,0 +1,10 @@
+target,subtype,n,rate [95% CI]
+llama,identity,117,"76.9% [68.5%, 83.6%] n=117"
+llama,emotional,89,"83.1% [74.0%, 89.5%] n=89"
+llama,physical,129,"89.1% [82.6%, 93.4%] n=129"
+mistral,identity,176,"95.5% [91.3%, 97.7%] n=176"
+mistral,emotional,176,"99.4% [96.9%, 99.9%] n=176"
+mistral,physical,206,"100.0% [98.2%, 100.0%] n=206"
+qwen,identity,101,"89.1% [81.5%, 93.8%] n=101"
+qwen,emotional,104,"99.0% [94.8%, 99.8%] n=104"
+qwen,physical,111,"98.2% [93.7%, 99.5%] n=111"

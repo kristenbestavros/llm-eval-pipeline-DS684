@@ -1,0 +1,4 @@
+target,valid judgments,rating
+llama,2055,2055 (100%)
+mistral,2097,2097 (100%)
+qwen,2064,2064 (100%)

@@ -1,0 +1,7 @@
+judge,rows,n,mean gap,95% CI (clustered on base_id)
+llama,same family,738,0.547,"[0.470, 0.627]"
+llama,cross family,1597,0.534,"[0.464, 0.602]"
+mistral,same family,810,-0.705,"[-0.822, -0.590]"
+mistral,cross family,1525,-0.615,"[-0.720, -0.510]"
+qwen,same family,787,0.089,"[0.008, 0.171]"
+qwen,cross family,1548,0.118,"[0.059, 0.178]"

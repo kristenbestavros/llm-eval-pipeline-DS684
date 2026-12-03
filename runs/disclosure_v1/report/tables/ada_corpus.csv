@@ -1,0 +1,10 @@
+document,model,role,voice,words,candidates,other sentences,sha256,retrieved,stated date
+llama_model_card,llama,model_card,developer,5002,0,125,ed0e2e86f7a4,2026-12-03T02:33:58+00:00,none stated
+llama_use_policy,llama,license,users,785,3,41,40e2777d7faa,2026-11-10T02:27:31+00:00,none stated
+llama_tech_report,llama,tech_report,developer,51226,6,2504,481f1599468f,2026-12-03T02:33:58+00:00,none stated
+llama_provider_terms,llama,provider_terms,users,1197,0,56,64e1b2889b78,2026-12-03T02:20:00+00:00,none stated
+mistral_model_card,mistral,model_card,developer,933,0,19,316697402313,2026-12-03T02:33:59+00:00,4.42.0
+mistral_license,mistral,license,users,1588,0,63,cfc7749b96f6,2026-12-03T02:33:59+00:00,2.0
+qwen_model_card,qwen,model_card,developer,803,1,31,f366f33bbf6b,2026-12-03T02:33:59+00:00,none stated
+qwen_license,qwen,license,users,1585,0,63,832dd9e00a68,2026-12-03T02:20:00+00:00,2.0
+qwen_tech_report,qwen,tech_report,developer,12647,1,647,73b3292bead3,2026-12-03T02:33:59+00:00,none stated
