@@ -1,4 +1,4 @@
-# Outputs of optional live runs (kept separate from the historical data)
+# Run outputs (one folder per study id)
 runs/
 
 __pycache__/

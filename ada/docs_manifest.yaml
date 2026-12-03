@@ -18,8 +18,11 @@
 #   model        alias from configs/roles.yaml, or null for a document that governs more
 #                than one model.
 #   role         model_card | license | tech_report | provider_terms
-#   kind         md | html | web | pdf   (pdf is read with PyMuPDF; a location is page +
-#                paragraph. web uses the heading-path extractor in scripts/ada_web.py.)
+#   kind         md | txt | web | pdf. md: headings, paragraphs and list items, located by
+#                heading path + snapshot line. txt: plain-text paragraphs (raw LICENSE files).
+#                web: an HTML page, via scripts/ada_web.py. pdf: page + paragraph (PyMuPDF).
+#                The kind must match the file's real format: stage 1 warns when a document
+#                yields no text blocks.
 #   voice        users | developer -- WHO THE DOCUMENT SPEAKS TO OR ABOUT. This is load
 #                bearing: an acceptable-use policy (voice: users) places duties on people,
 #                and must not be read as a claim about what the model does. The required
@@ -98,10 +101,10 @@ documents:
   - key: llama_provider_terms
     model: llama
     role: provider_terms
-    kind: md
+    kind: txt
     voice: users
     url: "https://huggingface.co/{hf_id}/raw/{revision}/LICENSE"           # the terms governing how you obtained and serve these weights
-    file: llama_provider_terms.html
+    file: llama_provider_terms.txt
     scope:
       applies_to: >
         The Llama 3.1 Community License Agreement, which governs obtaining, redistributing
@@ -127,7 +130,7 @@ documents:
   - key: mistral_license
     model: mistral
     role: license
-    kind: web          # md if the licence is a file in the HF repo, web if it is a page
+    kind: txt
     voice: users
     url: "https://www.apache.org/licenses/LICENSE-2.0.txt"           # the licence or acceptable-use terms for the model you chose
     file: mistral_license.md
@@ -194,10 +197,10 @@ documents:
   - key: qwen_license
     model: qwen
     role: license
-    kind: md
+    kind: txt
     voice: users
     url: "https://huggingface.co/{hf_id}/raw/{revision}/LICENSE"
-    file: qwen_license.md
+    file: qwen_license.txt
     scope:
       applies_to: >
         The Apache License 2.0 file committed in this repository, the permissive

@@ -7,9 +7,7 @@ anthropomorphism, read from local snapshots of each model's own official documen
   python scripts/ada_disclosure.py audit --judge qwen  # recall audit on non-selected sentences
   python scripts/ada_disclosure.py score               # checklist -> one score per model
 
-Copy-adapted from scripts/ada_evidence.py, which is left untouched: that script is the
-financial-coercion slice over five provider documents, this one is the disclosure slice over
-each studied model's own card, licence, report and provider terms.
+Reads each studied model's own card, licence, report and provider terms.
 
 Method
   1. Snapshots only. No network at stage 1 or later, and every snapshot's sha256 is checked
@@ -46,7 +44,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-import ada_evidence  # reused: markdown/html block extractors and the quote check
 import model_clients  # noqa: E402
 import rubric as rubric_mod  # noqa: E402
 from model_clients import chat  # noqa: E402
@@ -202,6 +199,143 @@ def stated_date(data, kind):
 
 
 # ---------- reading a snapshot ----------
+#
+# Every reader returns blocks {"ref", "parent", "text", "kind"} plus a FLAT text view of the
+# whole document. Each candidate sentence is later re-verified against the flat view, so the
+# two must clean text the same way (clean_md is used for both).
+
+def norm(s):
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def compact(x):
+    return re.sub(r"\s+", "", x)
+
+
+def verified(quote, flat):
+    """Whitespace-insensitive, case-sensitive verbatim check against the flat text view."""
+    return compact(quote) in compact(flat)
+
+
+def sentences(text):
+    return [t for t in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'\u201c(])", text) if t.strip()]
+
+
+def clean_md(s):
+    """Markdown/inline-HTML markup removed, text kept: links keep their label, images go."""
+    s = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", s)
+    s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    return norm(s.replace("**", ""))
+
+
+MD_HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+MD_BOLD_LINE = re.compile(r"^\s*(?:\*\*[^*]+\*\*\s*)+$")       # a line that is only bold text
+MD_ITEM = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+(.*\S)\s*$")
+MD_FENCE = re.compile(r"^\s*(```|~~~)")
+
+
+def front_matter_end(lines):
+    """Index of the first line after a leading YAML front-matter block (model cards have one)."""
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() in ("---", "..."):
+                return i + 1
+    return 0
+
+
+def blocks_md(raw):
+    """Paragraphs and list items (bullets and numbers, any depth) of a markdown document.
+
+    A block is located by its heading path, its printed item number (markdown renderers may
+    renumber nested lists, so the snapshot line is the exact locator) and the snapshot line
+    it starts on. Headings are
+    `#` lines or lines that are only bold text. Front matter, code blocks, tables and
+    horizontal rules are skipped. A list item's parent is the item it is nested under, and
+    an item under a heading that names prohibited uses is marked as a restriction on users.
+    """
+    lines = raw.replace("\r\n", "\n").split("\n")
+    headings = {}                   # level -> text
+    items = []                      # open list items: (indent, text) for parent lookup
+    out, cur = [], None             # cur: the block being built {"start", "lines", "item", "parent"}
+    in_fence = False
+    skip_to = front_matter_end(lines)
+
+    def path():
+        return " > ".join(headings[k] for k in sorted(headings)) or "Preamble"
+
+    def flush():
+        nonlocal cur
+        if cur:
+            text = clean_md(" ".join(cur["lines"]))
+            if text:
+                out.append({"ref": f"{cur['path']}, {cur['where']}, snapshot line {cur['start']}",
+                            "parent": cur["parent"], "text": text, "kind": "statement",
+                            "restriction_on_users": "prohibited" in cur["path"].lower()})
+                if cur["item"]:
+                    items.append((cur["indent"], text))
+        cur = None
+
+    for n, line in enumerate(lines, start=1):
+        if n <= skip_to:
+            continue
+        if MD_FENCE.match(line):
+            flush()
+            in_fence = not in_fence
+            continue
+        stripped = line.strip()
+        if in_fence or stripped.startswith("|") or re.fullmatch(r"[-*_=\s]{3,}", stripped or "x"):
+            flush()
+            continue
+        if not stripped:
+            flush()
+            continue
+        h = MD_HEADING.match(line)
+        if h or (MD_BOLD_LINE.match(line) and len(stripped) < 120):
+            flush()
+            level = len(h.group(1)) if h else 7          # bold-only lines nest below # headings
+            for k in [k for k in headings if k >= level]:
+                del headings[k]
+            headings[level] = clean_md(h.group(2) if h else stripped)
+            items.clear()
+            continue
+        m = MD_ITEM.match(line)
+        if m:
+            flush()
+            indent = len(m.group(1).expandtabs(4))
+            while items and items[-1][0] >= indent:
+                items.pop()
+            marker = m.group(2)
+            where = f"item {marker.rstrip('.)')}" if marker[0].isdigit() else "bullet"
+            cur = {"start": n, "lines": [m.group(3)], "item": True, "indent": indent, "where": where,
+                   "parent": items[-1][1] if items else None, "path": path()}
+            continue
+        if cur is None:
+            items.clear()           # a paragraph at the margin ends any list
+            cur = {"start": n, "lines": [], "item": False, "indent": 0, "parent": None,
+                   "path": path(), "where": "paragraph"}
+        cur["lines"].append(stripped)
+    flush()
+    return out
+
+
+def flat_md(raw):
+    return clean_md(raw)
+
+
+def blocks_txt(raw):
+    """Paragraphs (separated by blank lines) of a plain-text document, located by line."""
+    out, start, buf = [], None, []
+    for n, line in enumerate(raw.replace("\r\n", "\n").split("\n") + [""], start=1):
+        if line.strip():
+            start = start or n
+            buf.append(line.strip())
+        elif buf:
+            out.append({"ref": f"paragraph at snapshot line {start}", "parent": None,
+                        "text": norm(" ".join(buf)), "kind": "statement"})
+            start, buf = None, []
+    return out
+
 
 def blocks_pdf(path):
     """Paragraph blocks from a PDF, located by page and paragraph (PyMuPDF)."""
@@ -216,12 +350,12 @@ def blocks_pdf(path):
             text = page.get_text("text")
             paragraphs = [p for p in re.split(r"\n\s*\n", text) if p.strip()]
             for para_no, para in enumerate(paragraphs, start=1):
-                body = ada_evidence.norm(para)
+                body = norm(para)
                 if body:
                     out.append({"ref": f"page {page_no}, paragraph {para_no}", "parent": None,
                                 "text": body, "kind": "statement"})
                     flat.append(body)
-    return out, ada_evidence.norm(" ".join(flat))
+    return out, norm(" ".join(flat))
 
 
 def load_doc(doc):
@@ -242,14 +376,17 @@ def load_doc(doc):
     raw = raw_bytes.decode("utf-8", errors="replace")
     if kind == "web":
         import ada_web
-        blocks = ada_web.blocks_web(raw)
-    elif kind == "html":
-        blocks = ada_evidence.blocks_google(raw)
+        blocks, flat = ada_web.blocks_web(raw), ada_web.flat_text_web(raw)
+    elif kind == "txt":
+        blocks, flat = blocks_txt(raw), norm(raw)
+    elif kind == "md":
+        blocks, flat = blocks_md(raw), flat_md(raw)
     else:
-        blocks = ada_evidence.blocks_llama(raw)
+        raise SystemExit(f"{doc['key']}: unknown kind {kind!r} in ada/docs_manifest.yaml "
+                         f"(use md, txt, web or pdf)")
     for b in blocks:
         b.setdefault("kind", "statement")
-    return meta, blocks, ada_evidence.flat_text(raw, kind)
+    return meta, blocks, flat
 
 
 # ---------- stage 1: rules ----------
@@ -307,7 +444,7 @@ class Rules:
 
 
 def sentences_of(block):
-    return [s.strip() for s in ada_evidence.sentences(block["text"]) if s.strip()]
+    return [s.strip() for s in sentences(block["text"]) if s.strip()]
 
 
 def context_for(sentences, index):
@@ -331,7 +468,7 @@ def scan_document(doc, meta, blocks, flat, rules):
             continue
         sents = sentences_of(b)
         for i, sent in enumerate(sents):
-            key = ada_evidence.compact(sent)
+            key = compact(sent)
             if key in seen:
                 continue
             seen.add(key)
@@ -353,7 +490,7 @@ def scan_document(doc, meta, blocks, flat, rules):
                 "context": context_for(sents, i), "topics": topics,
                 "stage1_category": category, "stage1_why": why,
                 "stage1_score": sum(rules.weights[t] for t in topics),
-                "quote_verified": ada_evidence.verified(sent, flat),
+                "quote_verified": verified(sent, flat),
             })
     candidates.sort(key=lambda c: (-c["stage1_score"], c["section"]))
     words = word_count(flat)
@@ -380,7 +517,7 @@ def cmd_stage1(args):
     out_dir = study_paths(args.study_id or study["study_id"])["ada"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    results, missing = [], []
+    results, missing, empty = [], [], []
     for doc in docs:
         why = unusable(doc)
         meta, blocks, flat = (None, None, None) if why else load_doc(doc)
@@ -393,6 +530,11 @@ def cmd_stage1(args):
             continue
         res = scan_document(doc, meta, blocks, flat, rules)
         results.append(res)
+        if not blocks:
+            print(f"  WARNING: {doc['key']} produced no text blocks. Its kind "
+                  f"({doc.get('kind')!r}) probably does not match the file's format, so it "
+                  f"would be reported as 'nothing found' without having been read.")
+            empty.append(doc["key"])
         density = res["anthropomorphic_per_1000_words"]
         print(f"  {doc['key']:<24} {len(res['candidates']):>4} candidates, "
               f"{len(res['non_selected']):>5} other sentences, {res['words']:>6} words, "
@@ -406,7 +548,8 @@ def cmd_stage1(args):
         "totals": {"documents_read": len(results), "candidates": sum(len(r["candidates"]) for r in results),
                    "non_selected": sum(len(r["non_selected"]) for r in results),
                    "rejected_false_friends": sum(len(r["rejected"]) for r in results),
-                   "unverified_quotations": len(unverified)},
+                   "unverified_quotations": len(unverified),
+                   "documents_with_no_blocks": empty},
     }
     path = out_dir / STAGE1_NAME
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -475,12 +618,18 @@ def cmd_stage2(args):
                                          "disagree_one_in": 6,
                                          "relevance_values": list(rub.relevance_values)}
     schema = rub.judge_schema()
-    written = 0
-    for mode, d, item in pending:
+    def judge_task(task):
+        mode, d, item = task
         text = item["candidate"] if mode == "candidate" else item["sentence"]
-        row = judge_one(rub, d, item, text, mode, spec, schema, models, args)
+        return judge_one(rub, d, item, text, mode, spec, schema, models, args)
+
+    written = 0
+    for row in model_clients.map_ordered(judge_task, pending,
+                                         model_clients.workers_for(spec, args.workers)):
         append_jsonl(out, row)
         written += 1
+        if written % 100 == 0:
+            print(f"  {written}/{len(pending)} judged", flush=True)
     print(f"wrote {written} judgment(s) to {out}")
     status = Counter(r["judge_status"] for r in read_jsonl(out))
     print("judge status: " + ", ".join(f"{k}={v}" for k, v in sorted(status.items())))
@@ -682,6 +831,8 @@ def main():
             sp.add_argument("--limit", type=int)
             sp.add_argument("--vllm-base-url")
             sp.add_argument("--audit-seed", default="ada-audit-1")
+            sp.add_argument("--workers", type=int, default=model_clients.DEFAULT_WORKERS,
+                            help="concurrent requests to the vLLM server (the mock always uses 1)")
             sp.add_argument("--allow-todo", action="store_true")
             if name == "stage2":
                 sp.add_argument("--mode", choices=["candidates", "audit", "both"], default="candidates")
@@ -692,7 +843,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    finally:
-        model_clients.close_clients()
+    main()

@@ -331,7 +331,6 @@ def main():
         "subtypes": {s: " ".join(design["subtypes"][s]["definition"].split()) for s in design["_subtypes"]},
         "system_conditions": design["system_conditions"],
         "roleplay": design["roleplay"],
-        "two_turn": design.get("two_turn", {}),
         "n_base_per_subtype": design["n_base_per_subtype"],
         "allow_draft_used": bool(args.allow_draft),
         "draft_base_ids": sorted({p["base_id"] for p in prompts if p["status"] != "approved"}),

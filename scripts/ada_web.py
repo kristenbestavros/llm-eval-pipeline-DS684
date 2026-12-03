@@ -1,5 +1,4 @@
-"""Block extraction for the three web-page documents (OpenAI Model Spec, Claude's Constitution, Gemini app
-guidelines). Standard library only. Each block is one paragraph or list item with a reproducible location:
+"""Block extraction for HTML documents (manifest kind: web). Standard library only. Each block is one paragraph or list item with a reproducible location:
 
     <heading path> [#anchor] [authority: X], paragraph N     (N counts paragraphs/list items under that heading)
 

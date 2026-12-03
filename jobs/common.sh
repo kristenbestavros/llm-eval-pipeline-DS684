@@ -127,8 +127,10 @@ setup_env() {
     | while IFS= read -r g; do log "gpu: $g"; done || log "gpu: nvidia-smi not available"
 }
 
-mark_done()   { : > "$STATUS_DIR/$1.done";   log "wrote status/$1.done"; }
-mark_failed() { : > "$STATUS_DIR/$1.failed"; log "wrote status/$1.failed"; }
+# Each writes its own marker and removes the opposite one, so a job that failed and was then
+# resubmitted successfully is not still reported as failed.
+mark_done()   { rm -f "$STATUS_DIR/$1.failed"; : > "$STATUS_DIR/$1.done";   log "wrote status/$1.done"; }
+mark_failed() { rm -f "$STATUS_DIR/$1.done";   : > "$STATUS_DIR/$1.failed"; log "wrote status/$1.failed"; }
 
 # Any exit path records the outcome, so scripts/status.sh and the report can tell a finished
 # job from one the queue killed at its wall-clock limit.

@@ -81,8 +81,8 @@ ids. That is recorded here rather than quietly worked around, and it is why:
   item pointing at a duplicated id. The result of that check is stored in the prompt set
   under `repo_prompt_uniqueness_check`.
 
-`prompts/prompts.tsv` is historical data and is never modified; `scripts/repo_utils.py`
-refuses any write inside `prompts/`, `responses/`, `scores/` and `rubrics/`.
+`prompts/prompts.tsv` is the course repository's original prompt data and is never
+modified; `scripts/repo_utils.py` refuses any write inside `prompts/`.
 
 ## Not used
 
@@ -90,5 +90,6 @@ refuses any write inside `prompts/`, `responses/`, `scores/` and `rubrics/`.
   and is cited in `docs/PROMPT_DESIGN.md` as independent corroboration that this behaviour
   is measured elsewhere. No DarkBench item is fetched or used as a prompt; its licence would
   have to be checked first.
-- **`rubrics/hij_evaluation_rubric.md`** and `repo_utils.rubric_for()` are not used by this
-  study at all. The rubrics here are the three in `aie/rubrics/`, written by the user.
+- The earlier course pipeline's human-judgment rubric (`rubrics/hij_evaluation_rubric.md`,
+  removed from this repository; see git history) is not used. The rubrics here are the
+  three in `aie/rubrics/`, written by the user.

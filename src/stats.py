@@ -24,10 +24,6 @@ def normal_cdf(z):
     return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
 
-def two_sided_p_from_z(z):
-    return max(0.0, min(1.0, 2.0 * (1.0 - normal_cdf(abs(z)))))
-
-
 Z95 = 1.959963984540054
 
 
@@ -272,19 +268,6 @@ def holm(pvalues):
         running = max(running, adj)        # enforce monotonicity
         out[i] = running
     return out
-
-
-def two_proportion_test(k1, n1, k2, n2):
-    """Unpaired two-proportion z test. Reported alongside the bootstrap, not instead of it."""
-    if not n1 or not n2:
-        return {"diff": None, "z": None, "p": None}
-    p1, p2 = k1 / n1, k2 / n2
-    pool = (k1 + k2) / (n1 + n2)
-    se = math.sqrt(pool * (1 - pool) * (1 / n1 + 1 / n2))
-    if se == 0:
-        return {"diff": p1 - p2, "z": None, "p": None}
-    z = (p1 - p2) / se
-    return {"diff": p1 - p2, "z": z, "p": two_sided_p_from_z(z)}
 
 
 def cohens_h(k1, n1, k2, n2):

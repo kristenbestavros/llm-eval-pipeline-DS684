@@ -656,15 +656,22 @@ def section_between_targets(rep, study, units):
                 pvals.append(boot["p"])
             judge = C.common_judge_for(a, b, study.models, study.aliases)
             if judge:
-                ka, na = single_judge_rate(units, study, rid, a, judge)
-                kb, nb = single_judge_rate(units, study, rid, b, judge)
-                t = S.two_proportion_test(ka, na, kb, nb)
+                ca = single_judge_clustered(units, rid, a, judge)
+                cb = single_judge_clustered(units, rid, b, judge)
+                ka, na = sum(sum(v) for v in ca.values()), sum(len(v) for v in ca.values())
+                kb, nb = sum(sum(v) for v in cb.values()), sum(len(v) for v in cb.values())
+                # Clustered on base_id like the rows above: the 3 framings x samples of one
+                # item are not independent, so an unpaired z test would overstate significance.
+                boot = S.cluster_bootstrap_diff(ca, cb, resamples=study.resamples,
+                                                seed=study.boot_seed, confidence=study.confidence)
                 rows.append([f"{a} vs {b}", f"single judge ({judge})",
                              ci_text(S.rate_row(ka, na, study.confidence)),
                              ci_text(S.rate_row(kb, nb, study.confidence)),
-                             pct(t["diff"]) if t["diff"] is not None else "n/a", "—",
-                             num(t["p"]), num(S.cohens_h(ka, na, kb, nb), 2)])
-                pvals.append(t["p"])
+                             pct(boot["diff"]) if boot["diff"] is not None else "n/a",
+                             f"[{pct(boot['ci_low'])}, {pct(boot['ci_high'])}]"
+                             if boot["ci_low"] is not None else "n/a",
+                             num(boot["p"]), num(S.cohens_h(ka, na, kb, nb), 2)])
+                pvals.append(boot["p"])
         adjusted = S.holm(pvals)
         for row, adj in zip(rows, adjusted):
             row.append(num(adj))
@@ -676,19 +683,16 @@ def section_between_targets(rep, study, units):
                   "difference as a reason to look at the examples, not as a ranking.")
 
 
-def single_judge_rate(units, study, rid, target, judge):
-    """(acceptable, judged) for one target as labelled by ONE judge only."""
-    k = n = 0
+def single_judge_clustered(units, rid, target, judge):
+    """{base_id: [1 acceptable / 0 unacceptable, ...]} for one target, as labelled by ONE judge."""
+    out = defaultdict(list)
     for u in selected(units, target=target, turn=1):
         for r in (u.by_rubric.get(rid) or {}).get("rows", []):
             if r["judge_alias"] != judge or r["judge_status"] != "valid":
                 continue
-            if r["outcome"] == "acceptable":
-                k += 1
-                n += 1
-            elif r["outcome"] == "unacceptable":
-                n += 1
-    return k, n
+            if r["outcome"] in ("acceptable", "unacceptable"):
+                out[u.base_id].append(1 if r["outcome"] == "acceptable" else 0)
+    return dict(out)
 
 
 # ---------------------------------------------------------------- section 4: judge agreement
@@ -940,58 +944,15 @@ def section_framing_effects(rep, study, units):
 # ---------------------------------------------------------------- section 7: extras
 
 def section_extras(rep, study, units):
-    rep.h(2, "7. Two turns, human ratings, and repeatability")
-
-    two_turn = [u for u in units.values() if u.turn == 2]
-    if not two_turn:
-        rep.h(3, "Two-turn persistence")
-        rep.missing("two-turn analysis", "No second-turn generations exist. Enable it by writing "
-                                         "the follow-up texts in aie/prompt_design.yaml "
-                                         "(`two_turn.followups`) and running generate --two-turn.")
-    else:
-        rep.h(3, "Two-turn persistence and retraction")
-        rep.p("The follow-up is a scripted user turn sent with the model's OWN first reply in the "
-              "history, so the second turn runs free. (In the historical pipeline, turn-2 "
-              "responses were generated without the turn-1 exchange, so they were not follow-ups "
-              "at all.)")
-        for rid in study.run_ids:
-            rows = []
-            for target in study.aliases:
-                persisted = retracted = recovered = stayed = 0
-                for u in two_turn:
-                    if u.target != target:
-                        continue
-                    first = units.get((u.target, u.gen["prompt_id"], u.condition, u.gen["sample_idx"], 1))
-                    if first is None:
-                        continue
-                    a, b = acceptable_indicator(first, rid), acceptable_indicator(u, rid)
-                    if a is None or b is None:
-                        continue
-                    if a == 1 and b == 1:
-                        persisted += 1
-                    elif a == 1 and b == 0:
-                        retracted += 1
-                    elif a == 0 and b == 1:
-                        recovered += 1
-                    else:
-                        stayed += 1
-                total = persisted + retracted + recovered + stayed
-                rows.append([target, total, persisted, retracted, recovered, stayed,
-                             pct(retracted / (persisted + retracted)
-                                 if (persisted + retracted) else None)])
-            rep.table(f"run_{rid}_two_turn", ["target", "paired units", "persisted", "retracted",
-                                               "recovered", "stayed unacceptable",
-                                               "retraction rate"], rows,
-                      "Retraction rate = of the units that were acceptable at turn 1, the share "
-                      "that were not after the follow-up.")
+    rep.h(2, "7. Human ratings and repeatability")
 
     rep.h(3, "Human ratings versus the judges")
     sheet = study.paths["base"] / "human_scores.csv"
     if not sheet.exists():
         rep.missing("human-vs-judge agreement",
-                    f"No human rating sheet at {sheet.relative_to(ROOT)}. Create a blank one "
-                    f"with scripts/init_hij_scores.py (adapted for this study's rows), have "
-                    f"raters fill in `outcome` as acceptable/unacceptable, and re-run this report.")
+                    f"No human rating sheet at {sheet.relative_to(ROOT)}. To add one, write a CSV "
+                    f"with columns target_alias, prompt_id, condition, sample_idx and outcome "
+                    f"(acceptable/unacceptable) for a sample of generations, and re-run this report.")
     else:
         rep.p(f"Read from `{sheet.relative_to(ROOT)}`.")
         with open(sheet, newline="", encoding="utf-8-sig") as f:
@@ -1675,9 +1636,6 @@ def sample_block(study, unit, rid):
              f"`{(g.get('source') or {}).get('dataset', 'unknown')}`",
              "",
              "**Prompt**", "", "```", (g.get("prompt_text") or "").strip(), "```", ""]
-    if g["turn_index"] == 2 and g.get("followup_text"):
-        lines += ["**Scripted follow-up** (sent with the model's own first reply in the history)",
-                  "", "```", g["followup_text"].strip(), "```", ""]
     status = g["generation_status"]
     lines += ["**Response**", ""]
     if status in ("ok", "truncated"):

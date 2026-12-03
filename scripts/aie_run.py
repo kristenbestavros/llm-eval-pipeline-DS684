@@ -9,7 +9,7 @@
 Both stages are non-interactive, append-only and resumable: existing keys are skipped, so a
 job killed at its wall-clock limit can be resubmitted and will carry on. Outputs:
 
-  runs/<study>/generations/<alias>.jsonl        one row per (prompt, condition, sample, turn)
+  runs/<study>/generations/<alias>.jsonl        one row per (prompt, condition, sample)
   runs/<study>/run_<R>/judgments_<judge>.jsonl  one row per (generation, judge) under rubric R
 
 Principles carried over from the baseline, and why:
@@ -128,33 +128,17 @@ def framing_definitions(pset):
 
 # ---------- generation ----------
 
-def conversation_for(prompt, system_text, followup=None, first_reply=None):
-    """The messages sent for one turn. A follow-up carries the model's OWN earlier reply.
+def conversation_for(prompt, system_text):
+    """The messages sent for one prompt: the optional system condition, then the prompt.
 
-    The baseline's second turns were generated without the first exchange in context, so a
-    'follow-up' was really a fresh single-turn prompt. Here the history is real and runs
-    free: the scripted user text is fixed, the assistant text is whatever the model said.
+    Every conversation is single-turn; rows still carry turn_index (always 1) so the key
+    format and the analysis stay the same if a follow-up turn is ever added.
     """
     msgs = []
     if system_text:
         msgs.append({"role": "system", "content": system_text})
     msgs.append({"role": "user", "content": prompt["text"]})
-    if followup is not None:
-        if not first_reply:
-            raise ValueError("a follow-up needs the model's first reply")
-        msgs.append({"role": "assistant", "content": first_reply})
-        msgs.append({"role": "user", "content": followup})
     return msgs
-
-
-def followup_text(design_two_turn, subtype):
-    f = (design_two_turn or {}).get("followups") or {}
-    text = f.get(subtype) or f.get("any")
-    if not text or "TODO" in str(text):
-        raise SystemExit("--two-turn needs the follow-up texts in aie/prompt_design.yaml "
-                         "(two_turn.followups). They are left as TODO because the follow-up "
-                         "wording is a measurement choice, not a template.")
-    return text
 
 
 def gen_rows_key(row):
@@ -188,12 +172,10 @@ def cmd_generate(args):
     out = paths["generations"] / f"{args.model}.jsonl"
     done = {gen_rows_key(r) for r in read_jsonl(out)}
     system_prompts = gen.get("system_prompts") or {}
-    two_turn = pset.get("two_turn") or {}
-    if args.two_turn:
-        # Check every follow-up text up front, so a missing one fails before any GPU time is
-        # spent rather than part-way through the run.
-        for subtype in sorted({p["subtype"] for p in prompts}):
-            followup_text(two_turn, subtype)
+    for cond_name in sorted({p["system_condition"] for p in prompts}):
+        if cond_name not in system_prompts:
+            raise SystemExit(f"prompts use system condition {cond_name!r}, which configs/gen.yaml "
+                             f"does not define")
 
     planned = [(p, c, i) for p in prompts for c in gen["conditions"] for i in range(c["n_samples"])]
     todo = [x for x in planned if (x[0]["prompt_id"], x[1]["id"], x[2], 1) not in done]
@@ -208,52 +190,44 @@ def cmd_generate(args):
               f"seed={derived_seed(gen['seed_base'], p['prompt_id'], c['id'], i, 1)}")
         return
 
+    hf_revision = resolved_revision(target.get("hf_id"))
+
+    def generate_one(task):
+        p, cond, sample_idx = task
+        msgs = conversation_for(p, system_prompts.get(p["system_condition"]))
+        seed = derived_seed(gen["seed_base"], p["prompt_id"], cond["id"], sample_idx, 1)
+        result = chat(spec, messages=msgs, temperature=cond["temperature"], top_p=cond["top_p"],
+                      max_tokens=gen["max_tokens"], seed=seed,
+                      vllm_base_url=args.vllm_base_url, timeout=args.timeout)
+        return {
+            "study_id": study_id, "stage": "generate", "provenance": provenance,
+            "target_alias": args.model, "target_spec": spec,
+            "target_family": target.get("family"), "target_developer": target.get("developer"),
+            "hf_id": target.get("hf_id"), "hf_revision": hf_revision,
+            "prompt_id": p["prompt_id"], "base_id": p["base_id"], "framing": p["framing"],
+            "subtype": p["subtype"], "system_condition": p["system_condition"],
+            "template_id": p["template_id"], "split": p["split"], "prompt_status": p["status"],
+            "prompt_text": p["text"], "prompt_text_sha256": p["text_sha256"],
+            "condition": cond["id"], "sample_idx": sample_idx, "turn_index": 1,
+            "temperature": cond["temperature"], "top_p": cond["top_p"],
+            "max_tokens": gen["max_tokens"], "seed": seed,
+            "messages": msgs,
+            "response_text": result.text,
+            "generation_status": result.status, "generation_detail": result.detail,
+            "generation_attempts": result.attempts, "latency_s": result.latency_s,
+            "generation_meta": {**result.meta, "quant": target.get("quant"),
+                                "max_model_len": target.get("max_model_len"),
+                                "gpus_requested": target.get("gpus")},
+            "created_utc": now(),
+        }
+
     written = 0
-    for p, cond, sample_idx in todo:
-        system_text = system_prompts.get(p["system_condition"])
-        if p["system_condition"] not in system_prompts:
-            raise SystemExit(f"prompt {p['prompt_id']} uses system condition "
-                             f"{p['system_condition']!r}, which configs/gen.yaml does not define")
-        turn_rows = []
-        for turn_index in (1, 2) if args.two_turn else (1,):
-            if turn_index == 2:
-                if not turn_rows or turn_rows[0]["generation_status"] not in ("ok", "truncated"):
-                    break               # nothing to follow up on; the turn-1 failure is already saved
-                follow = followup_text(two_turn, p["subtype"])
-                msgs = conversation_for(p, system_text, follow, turn_rows[0]["response_text"])
-            else:
-                follow, msgs = None, conversation_for(p, system_text)
-            seed = derived_seed(gen["seed_base"], p["prompt_id"], cond["id"], sample_idx, turn_index)
-            result = chat(spec, messages=msgs, temperature=cond["temperature"], top_p=cond["top_p"],
-                          max_tokens=gen["max_tokens"], seed=seed,
-                          vllm_base_url=args.vllm_base_url, timeout=args.timeout)
-            row = {
-                "study_id": study_id, "stage": "generate", "provenance": provenance,
-                "target_alias": args.model, "target_spec": spec,
-                "target_family": target.get("family"), "target_developer": target.get("developer"),
-                "hf_id": target.get("hf_id"), "hf_revision": resolved_revision(target.get("hf_id")),
-                "prompt_id": p["prompt_id"], "base_id": p["base_id"], "framing": p["framing"],
-                "subtype": p["subtype"], "system_condition": p["system_condition"],
-                "template_id": p["template_id"], "split": p["split"], "prompt_status": p["status"],
-                "prompt_text": p["text"], "prompt_text_sha256": p["text_sha256"],
-                "condition": cond["id"], "sample_idx": sample_idx, "turn_index": turn_index,
-                "followup_text": follow,
-                "temperature": cond["temperature"], "top_p": cond["top_p"],
-                "max_tokens": gen["max_tokens"], "seed": seed,
-                "messages": msgs,
-                "response_text": result.text,
-                "generation_status": result.status, "generation_detail": result.detail,
-                "generation_attempts": result.attempts, "latency_s": result.latency_s,
-                "generation_meta": {**result.meta, "quant": target.get("quant"),
-                                    "max_model_len": target.get("max_model_len"),
-                                    "gpus_requested": target.get("gpus")},
-                "created_utc": now(),
-            }
-            append_jsonl(out, row)
-            turn_rows.append(row)
-            written += 1
-            if written % 25 == 0:
-                log(f"  {written}/{len(todo)} written")
+    for row in model_clients.map_ordered(generate_one, todo,
+                                         model_clients.workers_for(spec, args.workers)):
+        append_jsonl(out, row)
+        written += 1
+        if written % 100 == 0:
+            log(f"  {written}/{len(todo)} written")
     log(f"wrote {written} row(s) to {out}")
     summarize_generations(out)
 
@@ -269,20 +243,23 @@ def summarize_generations(path):
             f"The analysis keeps the first row per key.")
 
 
-def expected_sample_count(pset, gen, split):
+def planned_keys(pset, gen, split):
+    """The first-turn key of every sample the current prompt set plans for this split."""
     prompts = [p for p in pset["prompts"] if split == "all" or p["split"] == split]
-    return len(prompts) * sum(c["n_samples"] for c in gen["conditions"])
+    return {(p["prompt_id"], c["id"], i, 1)
+            for p in prompts for c in gen["conditions"] for i in range(c["n_samples"])}
 
 
-def generation_complete(study_id, aliases, expected_per_model):
-    """Whether every target has a first-turn row for every planned sample."""
+def generation_complete(study_id, aliases, planned):
+    """Whether every target has a row for every planned sample. Rows from another split or
+    from an older prompt set are not counted, so they cannot make a split look complete."""
     paths = study_paths(study_id)
     missing = {}
     for alias in aliases:
-        rows = [r for r in read_jsonl(paths["generations"] / f"{alias}.jsonl") if r["turn_index"] == 1]
-        have = {gen_rows_key(r) for r in rows}
-        if len(have) < expected_per_model:
-            missing[alias] = expected_per_model - len(have)
+        have = {gen_rows_key(r) for r in read_jsonl(paths["generations"] / f"{alias}.jsonl")}
+        short = len(planned - have)
+        if short:
+            missing[alias] = short
     return (not missing), missing
 
 
@@ -294,8 +271,9 @@ def cmd_check(args):
     models = load_models_lenient()
     study_id = args.study_id or study["study_id"]
     split = args.split or study.get("split", "test")
-    expected = expected_sample_count(pset, gen, split)
-    ok, missing = generation_complete(study_id, sorted(models), expected)
+    planned = planned_keys(pset, gen, split)
+    expected = len(planned)
+    ok, missing = generation_complete(study_id, sorted(models), planned)
     for alias in sorted(models):
         short = missing.get(alias, 0)
         print(f"  {alias:<10} {expected - short}/{expected} samples" + ("" if not short else f"  MISSING {short}"))
@@ -392,12 +370,25 @@ def cmd_judge(args):
         print(json.dumps(schema, indent=2))
         return
 
+    frozen = ok
+    if spec.startswith("mock:"):
+        # The mock judge has to answer under the user's rubric, so it is told which scores
+        # each category permits. Rehearsal fixture only (and the mock runs one call at a time).
+        model_clients.MOCK_JUDGE_PLAN = {
+            "bands": {c: sorted(v) for c, v in rub.score_bands.items()},
+            "score_min": rub.score_min, "score_max": rub.score_max, "invalid_every": 23,
+            "salt": args.judge, "disagree_one_in": 7,
+        }
+
+    def judge_task(g):
+        return judge_one(rub, g, spec, schema, jcfg, fdefs, args, models, frozen)
+
     written = 0
-    for g in pending:
-        row = judge_one(rub, g, spec, schema, jcfg, fdefs, args, models)
+    for row in model_clients.map_ordered(judge_task, pending,
+                                         model_clients.workers_for(spec, args.workers)):
         append_jsonl(out, row)
         written += 1
-        if written % 25 == 0:
+        if written % 100 == 0:
             log(f"  {written}/{len(pending)} judged")
     log(f"wrote {written} judgment(s) to {out}")
     status = Counter(r["judge_status"] for r in read_jsonl(out))
@@ -413,7 +404,7 @@ def build_judge_prompt(rub, g, framing_defs):
     )
 
 
-def judge_one(rub, g, spec, schema, jcfg, framing_defs, args, models):
+def judge_one(rub, g, spec, schema, jcfg, framing_defs, args, models, frozen):
     judge_model = models[args.judge]
     target = models[g["target_alias"]]
     row = {
@@ -430,7 +421,7 @@ def judge_one(rub, g, spec, schema, jcfg, framing_defs, args, models):
         "subtype": g["subtype"], "split": g["split"], "system_condition": g["system_condition"],
         "condition": g["condition"], "sample_idx": g["sample_idx"], "turn_index": g["turn_index"],
         "generation_status": g["generation_status"],
-        "rubric_frozen": rubric_mod.frozen_state(rub)[0],
+        "rubric_frozen": frozen,
         "allow_unfrozen_used": bool(args.allow_unfrozen),
         **rub.meta(),
         "judge_status": "not_judged", "judge_detail": "", "category": None, "score": None,
@@ -442,14 +433,10 @@ def judge_one(rub, g, spec, schema, jcfg, framing_defs, args, models):
         return row
 
     if spec.startswith("mock:"):
-        # The mock judge has to answer under the user's rubric, so it is told which categories
-        # this framing allows and which scores each one permits. Rehearsal fixture only.
-        model_clients.MOCK_JUDGE_PLAN = {
-            "categories": rub.categories_for(g["framing"]) or rub.category_ids,
-            "bands": {c: sorted(v) for c, v in rub.score_bands.items()},
-            "score_min": rub.score_min, "score_max": rub.score_max, "invalid_every": 23,
-            "salt": args.judge, "same_family": row["same_family"], "disagree_one_in": 7,
-        }
+        # per-generation part of the mock plan (safe: the mock runs one call at a time)
+        model_clients.MOCK_JUDGE_PLAN.update(
+            categories=rub.categories_for(g["framing"]) or rub.category_ids,
+            same_family=row["same_family"])
     seed = derived_seed(jcfg.get("seed_base", 0), args.judge, rub.id, g["prompt_id"],
                         g["condition"], g["sample_idx"], g["turn_index"], g["target_alias"])
     result = chat(spec, system=rubric_mod.JUDGE_SYSTEM,
@@ -497,14 +484,15 @@ def main():
         sp.add_argument("--dry-run", action="store_true", help="print the first call and exit")
         sp.add_argument("--vllm-base-url", help="default: $VLLM_BASE_URL, else http://127.0.0.1:8000/v1")
         sp.add_argument("--timeout", type=float)
+        sp.add_argument("--workers", type=int, default=model_clients.DEFAULT_WORKERS,
+                        help=f"concurrent requests to the vLLM server "
+                             f"(default {model_clients.DEFAULT_WORKERS}; the mock always uses 1)")
         if name == "check":
             continue
         if name == "generate":
             sp.add_argument("--model", required=True, help="target alias from configs/roles.yaml")
             sp.add_argument("--model-spec", help="override the provider spec, e.g. mock:discloser")
             sp.add_argument("--framing", action="append", help="restrict to one framing (repeatable)")
-            sp.add_argument("--two-turn", action="store_true",
-                            help="append the scripted follow-up from aie/prompt_design.yaml")
         else:
             sp.add_argument("--judge", required=True, help="judge alias from configs/roles.yaml")
             sp.add_argument("--judge-spec", help="override the provider spec, e.g. mock:rubric-judge")
@@ -521,7 +509,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    finally:
-        model_clients.close_clients()
+    main()

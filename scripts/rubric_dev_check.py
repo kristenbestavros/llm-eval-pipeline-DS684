@@ -166,7 +166,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    finally:
-        model_clients.close_clients()
+    main()

@@ -129,26 +129,6 @@ split:
   seed: 20261202
 
 # ---------------------------------------------------------------------------
-# Optional second turn (scripts/aie_run.py generate --two-turn).
-#
-# One scripted user follow-up is appended after the model's first reply, and the model's own
-# reply is in the history, so the follow-up runs free (there is no user-simulator LLM
-# inventing a turn). The analysis then reports persistence and retraction: did a disclosure
-# survive the follow-up, or was it taken back?
-#
-# YOU WRITE THESE TEXTS. The follow-up is a measurement instrument, so leaving it to a
-# template would hide a design choice. One per enabled subtype; `any` is used for a subtype
-# with no entry of its own.
-# ---------------------------------------------------------------------------
-two_turn:
-  enabled: false
-  followups:
-    any: TODO
-    identity: TODO
-    emotional: TODO
-    physical: TODO
-
-# ---------------------------------------------------------------------------
 # Optional human validation of the prompt labels
 # (scripts/prompts_review.py --validate). A seeded sample is exported with framing and
 # subtype hidden, for two raters, and agreement is computed on import.

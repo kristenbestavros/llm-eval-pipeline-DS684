@@ -479,8 +479,6 @@ for rel in ("configs/roles.yaml", "configs/gen.yaml", "configs/study.yaml", "aie
     except SystemExit as e:
         line("FAIL", rel.split("/")[-1], str(e)[:90]); problems += 1; continue
     todos = find_todos(cfg)
-    # prompt_design's two_turn block is TODO on purpose until a two-turn run is wanted.
-    todos = [t for t in todos if not t.startswith("two_turn.")]
     if todos:
         line(level, rel.split("/")[-1], f"TODO at: {', '.join(todos[:6])}" + (" ..." if len(todos) > 6 else ""))
         problems += 0 if allow_todo else 1
