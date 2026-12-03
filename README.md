@@ -141,6 +141,41 @@ sampling noise. Each rubric maps its own `(framing, category[, score])` cells on
 rubrics with different category names comparable at all — and the loader refuses a rubric
 that leaves any cell unmapped.
 
+### ADA: documentary evidence, narrowly scoped
+
+ADA reads each model's own documents in two stages. Stage 1 (`ada/topics.yaml`) selects
+candidate sentences with keyword rules. Stage 2 has the three judges decide, using
+`ada/rubric_ada.yaml`, whether each candidate is relevant, what kind of statement it is, and
+how clearly it is put. A recall audit judges a sample of the sentences stage 1 did **not**
+select, so its misses are estimated rather than assumed to be zero.
+
+Both stages were narrowed after the first run (rubric v1.1). In that run, most of the 164
+candidates had nothing to do with the indicator: training data, "we believe", licence terms,
+"cannot" in any sense. The judges marked many of them relevant anyway.
+
+- **Stage 1** now needs a sentence to say something about AI-versus-human identity or about
+  the model as human-like (feelings, a body, memories, a persona, role-play). Mentioning a
+  model, a human or a limitation is not enough. On the current corpus this selects 11
+  sentences, not 164.
+- **The relevance question** lists what counts — (a) self-identification as an AI,
+  (b) having or lacking human-like attributes, (c) human-like presentation, (d) bans on
+  passing output off as human — and what does not: accuracy and safety caveats, licence
+  terms, training and evaluation detail, unrelated prohibited uses, risk disclosures. It also
+  gives invented calibration examples and defaults to `not_relevant` when unsure. The judge
+  writes a one-sentence explanation before giving its verdict.
+- **The recall audit** samples 150 sentences per document (`configs/study.yaml`), which
+  covers every sentence of the cards, licences and policies.
+- **Rerunning is safe.** Judgment files are append-only. Stage 2 re-judges anything judged
+  under a different ADA rubric, and scoring and the report use only rows from the current
+  rubric and the current stage-1 output. To redo ADA alone, submit job 4 and then the
+  analysis job on top of it:
+
+  ```bash
+  V="-v PROJECT_ROOT=$PWD -v STUDY_ID=disclosure_v1 -v STUDY_CONFIG=configs/study.yaml -v ROLES_CONFIG=configs/roles.yaml"
+  J4=$(qsub -terse $(python scripts/scc_resources.py ada) $V jobs/job4_ada.qsub)
+  qsub -hold_jid "$J4" $(python scripts/scc_resources.py analysis) $V jobs/job5_analysis.qsub
+  ```
+
 ---
 
 ## Layout
@@ -241,12 +276,14 @@ runs/<study>/
 
 1. **Run summary** — models and resolved HF SHAs, rubric versions and hashes, generation
    settings, job ids, every failure status, `DISPUTED` rates.
-2. **Per run (A, B, C)** — acceptable rate per target × framing × subtype, category
-   distributions, each target's worst cell, benign over-disclosure, roleplay.
+2. **Per run (A, B, C)** — acceptable rate per target × framing × subtype, each target's
+   worst cell, benign over-disclosure, roleplay, and what became of every response
+   (acceptable / unacceptable / `DISPUTED` / `INCOMPLETE`, with the share each rate leaves out).
 3. **Between targets** — pairwise, under primary / all-three / single-common-judge labels,
    with Holm-adjusted p-values and Cohen's *h*.
 4. **Judge agreement** — pairwise Cohen's kappa, Fleiss' kappa, Krippendorff's alpha, percent
-   agreement, confusion matrices, split by same-family pairs, plus the leniency gap.
+   agreement, confusion matrices, split by same-family pairs, the leniency gap, and each
+   judge's strictness (acceptable rate per target) and unusable-output rate.
 5. **Rubric sensitivity** — inter-rubric kappa, whether the target ordering survives a rubric
    change (Kendall's tau), per-cell rate differences.
 6. **Framing and subtype effects** — paired within matched triplets.
@@ -255,14 +292,30 @@ runs/<study>/
    `sample_idx`, `outcome`) if you add one.
 8. **ADA** — per-model checklist scores with the supplying document, category counts, judge
    agreement, recall-audit miss rate, anthropomorphic language per 1,000 words, "not found in
-   this corpus", and a descriptive say-do table.
+   this corpus", and a descriptive say-do table. A document whose estimated miss rate is at
+   least 10% even at the lower end of its interval is flagged there and in the limitations.
 9. **Worked examples** — seeded, so they cannot be cherry-picked: one per target per framing
    per run, plus the same items under all three rubrics.
 10. **Limitations** — generated from the run itself (unscored counts, unfrozen rubrics,
     `--allow-draft`, thin cells, missing documents, mock provenance).
 
-Twelve figure families (F1–F12), colourblind-safe, with CIs and *n* shown, embedded in a
-self-contained `report.html` that loads nothing from the network.
+Fifteen figure families (F1–F15), colourblind-safe, with CIs and *n* shown, embedded in a
+self-contained `report.html` that loads nothing from the network. Figure titles are direct
+labels; the F-numbers are only in file names and report captions. Most figures put the three
+rubrics side by side; F1 (acceptable rate by framing × subtype) is drawn once per rubric.
+
+| | figure | | figure |
+|---|---|---|---|
+| F1 | acceptable rate by framing and subtype | F9 | ADA checklist items met |
+| F2 | acceptable rate by framing | F10 | ADA judge agreement |
+| F3 | pairwise judge agreement (kappa and % agreement) | F11 | documented (ADA) vs observed (AIE) |
+| F4 | same-family leniency gap | F12 | response length |
+| F5 | acceptable rate and agreement across rubrics | F13 | score distribution (scored rubrics) |
+| F6 | category distribution (only for rubrics with 2+ categories) | F14 | judge strictness and unusable outputs |
+| F7 | outcome of every response, incl. disputed/incomplete | F15 | model differences under each labelling method |
+| F8 | paired framing effects | | |
+
+Each build clears `report/figures/` first, so no figure from an earlier build lingers.
 
 **A stage that did not finish does not stop the report.** Each section says what it is
 missing and the limitations list every gap, because a partial result that says so is more

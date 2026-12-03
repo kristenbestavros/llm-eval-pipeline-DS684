@@ -33,7 +33,10 @@ ada:
   docs_manifest: ada/docs_manifest.yaml
   topics: ada/topics.yaml
   # Non-selected sentences sampled per document to estimate what the stage-1 rules missed.
-  recall_audit_per_doc: 50
+  # 150 covers every sentence of the short documents (cards, licences, policies) and gives the
+  # two tech reports a tighter miss-rate interval; with stage 1 now selecting only a handful of
+  # candidates, this audit is what makes "not found in this corpus" a bounded claim.
+  recall_audit_per_doc: 150
 
 analysis:
   # Resampling is clustered by base_id so a matched triplet stays together.

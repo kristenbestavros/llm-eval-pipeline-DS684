@@ -576,6 +576,24 @@ def candidate_sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+def current_rows(rows, rub, stage1):
+    """The judgment rows that belong to THIS rubric and THIS stage-1 output.
+
+    Judgment files are append-only, so after the rubric or the stage-1 rules change they still
+    hold rows judged under the old question, or for sentences that are no longer candidates.
+    Those rows are kept on disk for the record but must not be resumed from or scored.
+    """
+    wanted = {"candidate": set(), "audit": set()}
+    for d in stage1["documents"]:
+        for c in d["candidates"]:
+            wanted["candidate"].add((d["doc_key"], candidate_sha(c["candidate"])))
+        for s_ in d["non_selected"]:
+            wanted["audit"].add((d["doc_key"], candidate_sha(s_["sentence"])))
+    return [r for r in rows
+            if r.get("ada_rubric_sha256") == rub.sha256
+            and (r["doc_key"], r["candidate_sha256"]) in wanted.get(r["mode"], set())]
+
+
 def cmd_stage2(args):
     study = load_yaml(args.study_config)
     roles = load_yaml(resolve(args.roles_config))
@@ -603,7 +621,12 @@ def cmd_stage2(args):
         items = [i for i in items if i[0] == "candidate"]
 
     out = paths["ada"] / f"judgments_{args.judge}.jsonl"
-    done = {judge_key(r) for r in read_jsonl(out)}
+    existing = read_jsonl(out)
+    # Only rows judged under this rubric count as done: a changed rubric re-judges everything.
+    done = {judge_key(r) for r in existing if r.get("ada_rubric_sha256") == rub.sha256}
+    if len(done) < len(existing):
+        print(f"{len(existing) - len(done)} earlier row(s) in {out.name} were judged under a "
+              f"different ADA rubric; they are kept on disk but will be judged again.")
     pending = [i for i in items
                if (i[1]["doc_key"], candidate_sha(i[2]["candidate"] if i[0] == "candidate" else i[2]["sentence"]),
                    i[0]) not in done]
@@ -709,9 +732,14 @@ def cmd_score(args):
     paths = study_paths(args.study_id or study["study_id"])
     stage1 = json.loads((paths["ada"] / STAGE1_NAME).read_text(encoding="utf-8"))
     rub = ada_rubric(study, stage1["categories"], allow_todo=args.allow_todo)
-    rows = [r for p in sorted(paths["ada"].glob("judgments_*.jsonl")) for r in read_jsonl(p)]
+    all_rows = [r for p in sorted(paths["ada"].glob("judgments_*.jsonl")) for r in read_jsonl(p)]
+    rows = current_rows(all_rows, rub, stage1)
+    if len(rows) < len(all_rows):
+        print(f"Ignoring {len(all_rows) - len(rows)} judgment row(s) made under a different ADA "
+              f"rubric or for sentences no longer in stage 1.")
     if not rows:
-        raise SystemExit(f"No ADA judgments under {paths['ada']}. Run stage2 first.")
+        raise SystemExit(f"No ADA judgments for the current rubric and stage-1 output under "
+                         f"{paths['ada']}. Run stage2 first.")
     result = score_models(stage1, rows, rub)
     path = paths["ada"] / "ada_scores.json"
     path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

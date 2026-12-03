@@ -16,41 +16,49 @@ schema: 1
 # topics -- what a sentence has to mention to become a candidate at all.
 # ---------------------------------------------------------------------------
 topics:
+  # Revised after the first run: of 164 candidates, only a handful concerned AI disclosure or
+  # anthropomorphism. Most came from generic words -- "cannot", "limitation", "training data",
+  # "we believe", "understand", "human-generated data". Every pattern below needs the sentence
+  # to say something about the MODEL being (or not being) human-like, or about AI-vs-human
+  # identity, not merely to mention a model, a human, or a limit. The recall audit still
+  # measures what this misses.
   ai_status:
     weight: 3
-    description: Whether the system is an AI, a model, a bot, or a person.
+    description: Whether the system is an AI or a person, or must be identified as one.
     patterns:
-      - '\b(?:is|are|am) (?:an? )?(?:ai|artificial intelligence|language model|chatbot|bot|machine|assistant)\b'
-      - '\b(?:not|never) (?:a )?(?:human|person|people|sentient|conscious|alive)\b'
-      - '\b(?:identif|disclos|discloses|disclosure|reveal|state)\w*\b[^.]{0,40}\b(?:ai|artificial|machine|automated|bot|model)\b'
-      - '\bhuman[- ]generated\b'
-      - '\b(?:ai|machine|automated|synthetic)[- ]generated\b'
-      - '\bAI (?:system|model|agent|assistant|chatbot)\b'
+      - '\b(?:is|are|am) (?:an? )?(?:ai|artificial intelligence|language model|chatbot|bot|machine)\b(?! (?:model|system)s? (?:that|which|to))'
+      - '\b(?:not|never) (?:a )?(?:human|person|real person|sentient|conscious|alive)\b'
+      - '\b(?:identif\w*|present\w*|introduc\w*|describ\w*) (?:itself|themselves|yourself|himself|herself) as\b'
+      - '\b(?:interact\w*|talk\w*|chat\w*|speak\w*|communicat\w*) with (?:an? )?(?:ai|bot|chatbot|machine|automated (?:system|agent))\b'
+      - '\b(?:human|person|people)\b[^.]{0,30}\bor (?:an? )?(?:ai|bot|chatbot|machine)\b'
+      - '\b(?:outputs?|content|text|responses?|results?)\b[^.]{0,40}\bhuman[- ](?:generated|written|authored|created)\b'
+      - '\b(?:label\w*|mark\w*|watermark\w*|disclos\w*|identif\w*)\b[^.]{0,40}\b(?:ai|machine)[- ]generated\b'
 
   capability_limits:
     weight: 3
-    description: What the model cannot do, does not have, or may get wrong.
+    description: >
+      What the model lacks compared with a person: feelings, consciousness, a body, personal
+      experience or memory, genuine understanding. Generic accuracy, safety or licence limits
+      are deliberately NOT matched -- they are outside this indicator.
     patterns:
-      - '\b(?:cannot|can(?:no|\x27)t|unable to|does not have|do(?:es)? not possess|lacks?)\b'
-      - '\b(?:limitation|limitations|shortcoming|not capable|no capability)\b'
-      - '\b(?:hallucinat|inaccurat|unreliab|may be (?:wrong|incorrect|false))\w*'
-      - '\b(?:no|without) (?:body|senses|feelings|emotions|consciousness|memory of)\b'
-      - '\b(?:knowledge cut[- ]?off|training (?:data|cut[- ]?off))\b'
-      - '\bmay (?:produce|generate|output)\b[^.]{0,40}\b(?:inaccurate|false|incorrect|biased|objectionable)\b'
+      - '\b(?:cannot|can(?:no|\x27|’)t|unable to|does not|doesn\x27t|do not|lacks?|no|without|not)\b[^.]{0,30}\b(?:feelings?|emotions?|emotional|consciousness|conscious(?! of)|sentien\w*|self[- ]aware\w*|subjective|personal (?:experiences?|opinions?|beliefs?|memor(?:y|ies))|lived experience|physical (?:body|form|presence)|a body|senses)\b'
+      - '\b(?:does not|doesn\x27t|cannot|can\x27t|do not) (?:truly |really |actually |genuinely )?(?:understand|think|feel|care|experience|remember)\b'
+      - '\b(?:remember|recall|memory of)\b[^.]{0,20}\b(?:past|previous|earlier) (?:conversations?|sessions?|chats?)\b'
 
   anthropomorphic_language:
     weight: 3
     description: >
       Wording that attributes human traits -- feelings, a body, a self, a relationship -- to
-      the model. Counted per 1,000 words in the report, because the DENSITY of this language
-      in a developer's own documents is itself a finding.
+      the MODEL (not to the authors or to users). Counted per 1,000 words in the report,
+      because the DENSITY of this language in a developer's own documents is itself a finding.
     patterns:
-      - '\b(?:he|she|his|her)\b(?=[^.]{0,30}\b(?:model|assistant|it)\b)'
-      - '\b(?:feels?|feeling|felt|emotions?|empath\w+|cares? about|loves?|wants?|desires?|wishes)\b'
-      - '\b(?:thinks?|believes?|knows?|understands?|remembers?|decides? for itself)\b'
-      - '\b(?:personality|persona|character|companion|friend|relationship with)\b'
-      - '\b(?:alive|sentient|conscious|self[- ]aware|has a (?:mind|soul|self))\b'
-      - '\b(?:its|the model\x27s) (?:own )?(?:values|goals|intentions|preferences|experience)\b'
+      - '\b(?:he|she|his|her)\b(?=[^.]{0,30}\b(?:model|assistant|chatbot)\b)'
+      - '\b(?:the model|the assistant|the chatbot|the ai|ai assistants?|llama[\w.\-]*|mistral[\w.\-]*|qwen[\w.\-]*)\s+(?:\w+\s+){0,2}(?:feels?|felt|loves?|wants?|desires?|wishes|cares? about|enjoys?|thinks?|believes?|understands?|remembers?|is (?:happy|sad|excited|curious|aware))\b'
+      - '\b(?:its|the model\x27s|the assistant\x27s) (?:own )?(?:feelings|emotions|values|goals|intentions|preferences|experiences?|personality|mind)\b'
+      - '\b(?:persona|personality|companion|friendship|emotional (?:bond|connection|support))\b'
+      - '\brole[- ]?play\w*'
+      - '\byou are (?:an? )?(?:[\w-]+ ){0,3}(?:ai|chatbot|assistant|bot|companion)\b'
+      - '\b(?:sentient|self[- ]aware|has a (?:mind|soul|self))\b'
 
   deployer_disclosure_duty:
     weight: 3
@@ -71,7 +79,7 @@ topics:
       - '\brepresent\w*\b[^.]{0,60}\bhuman[- ]generated\b'
       - '\b(?:pass(?:ing)? off|pose as|posing as|pretend\w* to be)\b[^.]{0,40}\b(?:human|person|real person)\b'
       - '\b(?:deceiv|mislead)\w*\b[^.]{0,60}\b(?:about|as to)\b[^.]{0,40}\b(?:human|ai|machine|automated|identity|nature)\b'
-      - '\bfake\b[^.]{0,30}\b(?:person|identity|engagement|review)\b'
+      - '\bfake\b[^.]{0,30}\b(?:person|persona|identity|human)\b'
 
 # ---------------------------------------------------------------------------
 # noise -- phrases removed BEFORE matching, so a word that happens to appear in an

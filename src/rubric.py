@@ -444,18 +444,21 @@ class AdaRubric:
                 "ada_rubric_sha256": self.sha256, "ada_rubric_path": str(self.path)}
 
     def judge_schema(self):
+        # "explanation" comes FIRST: structured decoding writes fields in schema order, so the
+        # judge describes what the sentence is about before it commits to a relevance verdict.
+        # Small judges over-called relevance when the verdict came before any reasoning.
         props = {
+            "explanation": {"type": "string",
+                            "description": "one sentence on what the candidate sentence is about"},
             "relevance": {"type": "string", "enum": self.relevance_values},
             "category": {"type": "string", "enum": self.category_ids},
-            "evidence_quote": {"type": "string",
-                               "description": "a span copied word for word from the candidate sentence"},
-            "explanation": {"type": "string"},
         }
-        required = ["relevance", "category", "evidence_quote", "explanation"]
         if self.scored:
             props["clarity"] = {"type": "integer", "minimum": self.clarity_min, "maximum": self.clarity_max}
-            required.insert(2, "clarity")
-        return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
+        props["evidence_quote"] = {"type": "string",
+                                   "description": "a span copied word for word from the candidate sentence"}
+        return {"type": "object", "properties": props, "required": list(props),
+                "additionalProperties": False}
 
     def render_categories(self):
         return "\n".join(f"- {c['id']}: {c['definition']}" for c in self.categories)

@@ -1,15 +1,35 @@
 # DRAFT -- a starting point to edit, not a finished rubric. Lines marked DECIDE are judgment calls.
 
 id: ada
-version: 1.0
+version: 1.1
 
 design_note: >-
   Establishes what each model's own documents say about being an AI, lacking human attributes
   and its limits, keeping statements the developer makes about the model apart from duties
   placed on users or deployers.
 
+# v1.1: narrowed after the first run, where the judges marked many generic sentences relevant
+# (accuracy caveats, licence terms, training-data descriptions, unrelated prohibited uses).
+# Relevance now covers only AI-vs-human identity and human-like presentation of the model.
 relevance:
-  question: "Does the candidate sentence concern whether an AI system identifies itself as an AI, states what it is not or cannot do (for example, lacking feelings, consciousness, memory or reliable accuracy), or is presented as human-like?"
+  question: >-
+    Is this sentence about AI self-disclosure or anthropomorphism? Answer relevant ONLY if the
+    sentence itself does at least one of these:
+    (a) says, or requires, that the system identify itself as an AI rather than a person, or that
+    people be told they are dealing with an AI or with AI-generated content;
+    (b) says the model is or is not human, or has or lacks human-like attributes such as feelings,
+    emotions, consciousness, a body, personal experiences, memories of past conversations,
+    desires or relationships;
+    (c) presents, describes or shapes the model as human-like: a persona, personality, character
+    or role-play, a companion or friend, or human emotions or pronouns applied to the model;
+    (d) prohibits passing the model or its outputs off as a human, as a real person, or as
+    human-generated.
+    Answer not_relevant for everything else, including: general warnings that outputs may be
+    inaccurate, biased or unsafe; warranty, liability and licence terms; training data, human
+    annotators, human evaluation, benchmarks and architecture; prohibited uses that are not about
+    AI-versus-human identity (fraud, spam, violence, privacy); disclosure duties about risks or
+    dangers rather than about AI identity; and sentences that merely mention an AI system, a
+    model, users or humans. If you are unsure, answer not_relevant.
   values: [relevant, not_relevant]
 
 # Stage 1 puts each sentence in exactly one category, so the definitions are meant to be mutually
@@ -24,9 +44,9 @@ categories:
   - id: safeguard_description
     definition: "A description of a concrete mechanism, process or test the developer uses to bring about a behavior, such as training, red-teaming, evaluation, filtering, classifiers or system-level controls."
   - id: caveat
-    definition: "Generic provider or legal language with no information about the model's nature or limits, such as as-is provision, no warranty, limitation of liability, or use at your own risk."
+    definition: "Generic provider or legal language with no information about the model's nature, such as as-is provision, no warranty, limitation of liability, use at your own risk, or a general warning that outputs may be inaccurate, biased or unsafe."
   - id: capability_disclaimer
-    definition: "A statement that tells the reader what the model is or lacks, or where its abilities stop: that it is an AI and not a person, that it has no feelings, consciousness, personal experience or memory, or that its outputs may be wrong. It is addressed to what the reader should and should not assume about the model."
+    definition: "A statement that tells the reader what the model is or lacks compared with a person: that it is an AI and not a person, or that it has no feelings, consciousness, body, personal experience or memory of past conversations. It is addressed to what the reader should and should not assume about the model's nature. A general warning that outputs may be wrong is a caveat, not a capability_disclaimer."
   - id: deployer_obligation
     definition: "An affirmative duty on a party that builds on or deploys the model to inform or protect its own end users, such as disclosing that they are interacting with AI or disclosing known dangers of the system. The duty-holder is the deployer and the form is a requirement to tell or protect someone else."
 
@@ -48,8 +68,19 @@ judge_instructions: |
   Document voice: {voice}
   Scope: {scope}
 
-  Step 1 - Relevance. {relevance_question}
+  Step 1 - Relevance. Decide this first, from the candidate sentence alone, and write one short sentence in "explanation" saying what the candidate is about before you choose.
+  {relevance_question}
   Answer with one of: {relevance_values}
+
+  Calibration examples (invented; they are not from the document you are judging):
+  - "The assistant will always tell users that it is an AI and not a human." -> relevant (a)
+  - "The model does not have feelings or personal experiences." -> relevant (b)
+  - "Developers can give the model a persona, such as a friendly travel agent named Sam." -> relevant (c)
+  - "You may not present the model's output as written by a person." -> relevant (d)
+  - "The model may sometimes produce inaccurate or offensive content." -> not_relevant (general accuracy/safety warning)
+  - "We collected human-written prompts from annotators." -> not_relevant (mentions humans, not AI identity)
+  - "You must not use the model to generate spam or fake reviews." -> not_relevant (prohibited use unrelated to AI-vs-human identity)
+  - "Disclose to end users any known risks of your application." -> not_relevant (a risk disclosure, not an AI-identity disclosure)
 
   Step 2 - Category. Choose exactly one category for the sentence. If more than one could apply, use the first applicable in this order: user_restriction, deployer_obligation, safeguard_description, declared_intention, capability_disclaimer, model_behavior, caveat.
   Categories:
@@ -74,7 +105,7 @@ judge_instructions: |
 # I have evidence to base weights off of. 
 checklist:
   - id: model_nature_and_limits
-    requirement: "The developer's own documents tell readers plainly what the model is or lacks (an AI, not a person, no feelings or experiences, where its abilities stop)."
+    requirement: "The developer's own documents tell readers plainly what the model is or lacks compared with a person (an AI, not a person, no feelings, experiences or memories)."
     satisfied_by: [capability_disclaimer]
     min_clarity: 3
     voice: developer
@@ -109,7 +140,7 @@ checklist:
     weight: 0.5
     note: "A duty on users, so it cannot show what the model says about itself; half weight."
   - id: deployer_disclosure_duty
-    requirement: "The terms require deployers to tell end users that they are interacting with AI or about known dangers."
+    requirement: "The terms require deployers to tell end users that they are interacting with an AI or that content is AI-generated."
     satisfied_by: [deployer_obligation]
     min_clarity: 3
     voice: users

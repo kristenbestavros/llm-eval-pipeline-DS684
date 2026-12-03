@@ -279,7 +279,8 @@ class RubricLoader(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             copy = Path(d) / "rubric_ada.yaml"
             sh.copy2(ROOT / "ada" / "rubric_ada.yaml", copy)
-            text = copy.read_text(encoding="utf-8").replace("version: 1.0", "version: TODO")
+            text = __import__("re").sub(r"(?m)^version: .*$", "version: TODO",
+                                        copy.read_text(encoding="utf-8"))
             copy.write_text(text, encoding="utf-8")
             with self.assertRaises(SystemExit) as cm:
                 self.R.load_ada_rubric(copy)
@@ -880,6 +881,24 @@ class AdaDisclosure(unittest.TestCase):
         for d in todo:
             self.assertIsInstance(self.ad.unusable(d), str)
 
+    def test_rows_from_another_rubric_or_stage1_run_are_ignored(self):
+        """Judgment files are append-only. After the ADA rubric or the stage-1 rules change,
+        rows judged under the old version must not be resumed from or scored."""
+        import rubric
+        rub = rubric.load_ada_rubric(RUBRIC_ADA)
+        stage1 = {"documents": [self.result]}
+        cand = self.result["candidates"][0]
+        audit = self.result["non_selected"][0]
+        base = {"doc_key": self.result["doc_key"], "ada_rubric_sha256": rub.sha256}
+        current = {**base, "mode": "candidate",
+                   "candidate_sha256": self.ad.candidate_sha(cand["candidate"])}
+        audit_row = {**base, "mode": "audit",
+                     "candidate_sha256": self.ad.candidate_sha(audit["sentence"])}
+        old_rubric = {**current, "ada_rubric_sha256": "0" * 64}
+        gone = {**current, "candidate_sha256": self.ad.candidate_sha("no longer a candidate")}
+        kept = self.ad.current_rows([current, audit_row, old_rubric, gone], rub, stage1)
+        self.assertEqual(kept, [current, audit_row])
+
     def test_checklist_scoring_requires_verified_relevant_evidence(self):
         import rubric
         rub = rubric.load_ada_rubric(RUBRIC_ADA)
@@ -1264,10 +1283,10 @@ class EndToEnd(unittest.TestCase):
     def test_every_specified_figure_was_drawn(self):
         names = sorted(p.name for p in (self.report / "figures").glob("*.png"))
         for family in ("F1_", "F2_", "F3_", "F4_", "F5_", "F6_", "F7_", "F8_",
-                       "F9_", "F10_", "F11_", "F12_"):
+                       "F9_", "F10_", "F11_", "F12_", "F13_", "F14_", "F15_"):
             self.assertTrue(any(n.startswith(family) for n in names),
                             f"no figure {family}* among {names}")
-        for family in ("F1_", "F2_", "F3_", "F6_"):      # one per run
+        for family in ("F1_", "F6_"):      # one per run; F2 and F3 put every run in one figure
             self.assertEqual(sum(1 for n in names if n.startswith(family)), 3, family)
         for n in names:
             self.assertGreater((self.report / "figures" / n).stat().st_size, 1000, n)
@@ -1290,7 +1309,8 @@ class EndToEnd(unittest.TestCase):
                          "ada_anthropomorphic_density", "ada_judge_agreement",
                          "run_A_target_framing", "run_A_judge_pairs", "run_A_leniency",
                          "run_A_framing_effects", "run_A_target_pairs", "run_A_worst_cell",
-                         "run_A_benign_over_disclosure", "run_A_roleplay", "run_A_categories",
+                         "run_A_benign_over_disclosure", "run_A_roleplay", "run_A_outcomes",
+                         "run_A_judge_strictness",
                          "run_B_target_framing", "run_C_target_framing"):
             self.assertIn(required, tables, f"missing tables/{required}.csv")
         for p in (self.report / "tables").glob("*.csv"):
@@ -1325,7 +1345,13 @@ class EndToEnd(unittest.TestCase):
 
     def test_limitations_are_generated_from_the_run(self):
         self.assertIn("offline mock provider", self.md)
-        self.assertIn("--allow-draft", self.md)
+        # Only a prompt set built with --allow-draft produces that limitation; the committed set
+        # is built from approved prompts, so check against whichever one this run used.
+        pset = json.loads((ROOT / "aie" / "prompts_disclosure.json").read_text(encoding="utf-8"))
+        if pset.get("allow_draft_used"):
+            self.assertIn("--allow-draft", self.md)
+        else:
+            self.assertNotIn("built with `--allow-draft`", self.md)
         self.assertIn("carry no score", self.md)
 
     def test_manifest_records_provenance(self):

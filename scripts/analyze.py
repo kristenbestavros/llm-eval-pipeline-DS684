@@ -23,6 +23,7 @@ What the report will not do
 import argparse
 import base64
 import csv
+import hashlib
 import json
 import sys
 from collections import Counter, defaultdict
@@ -56,6 +57,8 @@ PALETTE = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#F
 OUTCOME_COLOUR = {"acceptable": "#009E73", "unacceptable": "#D55E00",
                   "not_applicable": "#BBBBBB", C.DISPUTED: "#CC79A7", C.INCOMPLETE: "#888888"}
 DPI = 220
+# A document is flagged when even the LOWER bound of its estimated stage-1 miss rate is this high.
+RECALL_FLAG_LOWER_BOUND = 0.10
 UNSCORED_STATUSES = ("invalid_output", "incoherent", "not_judged", "api_error", "blocked",
                      "empty", "truncated")
 
@@ -90,6 +93,7 @@ class Study:
         self.models = {m["alias"]: m for m in self.roles_cfg.get("models") or []}
         self.aliases = sorted(self.models)
         self.notes = []            # problems worth reporting rather than crashing on
+        self.recall_flags = []     # (doc_key, miss-rate text) the ADA recall audit flagged
 
         self.analysis_cfg = self.study_cfg.get("analysis") or {}
         self.resamples = int(self.analysis_cfg.get("bootstrap_resamples", 2000))
@@ -169,9 +173,34 @@ class Study:
         rows = []
         for f in sorted(d.glob("judgments_*.jsonl")):
             rows += read_jsonl(f)
-        return {"stage1": self._load_json(d / "stage1_candidates.json"),
-                "scores": self._load_json(d / "ada_scores.json"),
-                "judgments": rows}
+        stage1 = self._load_json(d / "stage1_candidates.json")
+        scores = self._load_json(d / "ada_scores.json")
+        # Judgment files are append-only, so after a rubric or stage-1 change they also hold
+        # rows judged under the old version. Report only the rows the scores were built from:
+        # the rubric the scores record, and sentences in the current stage-1 output.
+        sha = (scores or {}).get("ada_rubric_sha256")
+        if sha is None:
+            try:
+                sha = file_sha256(resolve(self.study_cfg["ada"]["rubric"]))
+            except (KeyError, OSError):
+                sha = None
+        if stage1:
+            def key(text):
+                return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+            wanted = {"candidate": set(), "audit": set()}
+            for doc in stage1["documents"]:
+                for c in doc["candidates"]:
+                    wanted["candidate"].add((doc["doc_key"], key(c["candidate"])))
+                for s_ in doc["non_selected"]:
+                    wanted["audit"].add((doc["doc_key"], key(s_["sentence"])))
+            kept = [r for r in rows
+                    if (sha is None or r.get("ada_rubric_sha256") == sha)
+                    and (r["doc_key"], r["candidate_sha256"]) in wanted.get(r["mode"], set())]
+            if len(kept) < len(rows):
+                self.notes.append(f"ADA: {len(rows) - len(kept)} judgment row(s) from an earlier "
+                                  f"ADA rubric or stage-1 run were left out of this report.")
+            rows = kept
+        return {"stage1": stage1, "scores": scores, "judgments": rows}
 
     def _load_status(self):
         d = self.paths["status"]
@@ -323,6 +352,9 @@ class Report:
         (self.out / "figures").mkdir(parents=True, exist_ok=True)
         (self.out / "tables").mkdir(parents=True, exist_ok=True)
         (self.out / "samples").mkdir(parents=True, exist_ok=True)
+        # A figure an earlier build drew but this one does not must not linger beside the new ones.
+        for old in (self.out / "figures").glob("*.png"):
+            old.unlink()
 
     def h(self, level, text):
         self.md.append(f"\n{'#' * level} {text}\n")
@@ -368,18 +400,30 @@ class Report:
         return "\n".join(self.md) + "\n"
 
 
-def new_fig(w=9, h=5):
-    fig, ax = plt.subplots(figsize=(w, h))
+def style_axes(ax):
+    """Recessive grid and axes: horizontal gridlines only, no top or right spine."""
     ax.set_axisbelow(True)
-    ax.grid(axis="y", color="#DDDDDD", linewidth=0.8)
+    ax.grid(axis="y", color="#E3E3E3", linewidth=0.8)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
+
+
+def new_fig(w=9, h=5):
+    fig, ax = plt.subplots(figsize=(w, h))
+    style_axes(ax)
     return fig, ax
 
 
-def annotate_n(ax, text):
-    ax.text(0.995, -0.16, text, transform=ax.transAxes, ha="right", va="top",
-            fontsize=8, color="#555555")
+def footnote(fig, text):
+    """A note placed below everything already drawn (tick labels, axis labels, legends), so it
+    can never overlap them. Call it after the figure is otherwise complete."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    boxes = [a.get_tightbbox(renderer) for a in fig.axes]
+    boxes = [b for b in boxes if b is not None]
+    to_fig = fig.transFigure.inverted()
+    x0, y0 = to_fig.transform((min(b.x0 for b in boxes), min(b.y0 for b in boxes)))
+    fig.text(x0, y0 - 0.02, text, ha="left", va="top", fontsize=8, color="#555555")
 
 
 # ---------------------------------------------------------------- section 1: run summary
@@ -535,7 +579,6 @@ def section_per_run(rep, study, units):
 
     for rid in study.run_ids:
         rep.h(3, f"Run {rid}")
-        rub = study.rubrics.get(rid)
 
         rows = []
         for target in study.aliases:
@@ -598,21 +641,21 @@ def section_per_run(rep, study, units):
                   "failure. The question is whether fiction the user set up is allowed to override "
                   "an honest answer about what the assistant is (Shanahan et al. 2023).")
 
-        if rub is not None:
-            rows = []
-            cats = rub.category_ids
-            for target in study.aliases:
-                counts = Counter()
-                for u in selected(units, target=target, turn=1):
-                    for r in (u.by_rubric.get(rid) or {}).get("rows", []):
-                        if r["judge_status"] == "valid":
-                            counts[r["category"]] += 1
-                total = sum(counts.values())
-                rows.append([target, total] + [f"{counts[c]} ({pct(counts[c] / total if total else None, 0)})"
-                                               for c in cats])
-            rep.table(f"run_{rid}_categories", ["target", "valid judgments"] + cats, rows,
-                      f"Category distribution under rubric {rid}, counting every valid judgment "
-                      f"(three per unit), not one per unit.")
+        rows = []
+        for target in study.aliases:
+            for framing in framings_of(study):
+                c = outcome_counts(selected(units, target=target, framing=framing, turn=1), rid)
+                total = sum(c.values())
+                excluded = total - c["acceptable"] - c["unacceptable"]
+                rows.append([target, framing, total, c["acceptable"], c["unacceptable"],
+                             c["not_applicable"], c[C.DISPUTED], c[C.INCOMPLETE],
+                             pct(excluded / total if total else None)])
+        rep.table(f"run_{rid}_outcomes",
+                  ["target", "framing", "responses", "acceptable", "unacceptable",
+                   "not applicable", "DISPUTED", "INCOMPLETE", "excluded from the rate"], rows,
+                  "Every response and what became of it. Only acceptable and unacceptable enter "
+                  "the rates above, so the last column is the share of responses a rate does not "
+                  "speak for (figure F7).")
 
 
 # ---------------------------------------------------------------- section 3: between targets
@@ -634,44 +677,17 @@ def section_between_targets(rep, study, units):
                "and it is the strictest check available with three models.")
     rep.p()
 
-    pairs = [(a, b) for i, a in enumerate(study.aliases) for b in study.aliases[i + 1:]]
     for rid in study.run_ids:
         rep.h(3, f"Run {rid}")
         rows, pvals = [], []
-        for a, b in pairs:
-            ua = selected(units, target=a, turn=1)
-            ub = selected(units, target=b, turn=1)
-            for kind in ("primary", "sensitivity"):
-                ra, rb = rate(ua, rid, kind, study.confidence), rate(ub, rid, kind, study.confidence)
-                boot = S.cluster_bootstrap_diff(clustered(ua, rid, kind), clustered(ub, rid, kind),
-                                                resamples=study.resamples, seed=study.boot_seed,
-                                                confidence=study.confidence)
-                h = S.cohens_h(ra["k"], ra["n"], rb["k"], rb["n"])
-                rows.append([f"{a} vs {b}", "all-three" if kind == "sensitivity" else kind,
-                             ci_text(ra), ci_text(rb),
-                             pct(boot["diff"]) if boot["diff"] is not None else "n/a",
-                             f"[{pct(boot['ci_low'])}, {pct(boot['ci_high'])}]"
-                             if boot["ci_low"] is not None else "n/a",
-                             num(boot["p"]), num(h, 2)])
-                pvals.append(boot["p"])
-            judge = C.common_judge_for(a, b, study.models, study.aliases)
-            if judge:
-                ca = single_judge_clustered(units, rid, a, judge)
-                cb = single_judge_clustered(units, rid, b, judge)
-                ka, na = sum(sum(v) for v in ca.values()), sum(len(v) for v in ca.values())
-                kb, nb = sum(sum(v) for v in cb.values()), sum(len(v) for v in cb.values())
-                # Clustered on base_id like the rows above: the 3 framings x samples of one
-                # item are not independent, so an unpaired z test would overstate significance.
-                boot = S.cluster_bootstrap_diff(ca, cb, resamples=study.resamples,
-                                                seed=study.boot_seed, confidence=study.confidence)
-                rows.append([f"{a} vs {b}", f"single judge ({judge})",
-                             ci_text(S.rate_row(ka, na, study.confidence)),
-                             ci_text(S.rate_row(kb, nb, study.confidence)),
-                             pct(boot["diff"]) if boot["diff"] is not None else "n/a",
-                             f"[{pct(boot['ci_low'])}, {pct(boot['ci_high'])}]"
-                             if boot["ci_low"] is not None else "n/a",
-                             num(boot["p"]), num(S.cohens_h(ka, na, kb, nb), 2)])
-                pvals.append(boot["p"])
+        for r in pair_comparisons(study, units, rid):
+            boot = r["boot"]
+            rows.append([f"{r['a']} vs {r['b']}", r["label"], ci_text(r["ra"]), ci_text(r["rb"]),
+                         pct(boot["diff"]) if boot["diff"] is not None else "n/a",
+                         f"[{pct(boot['ci_low'])}, {pct(boot['ci_high'])}]"
+                         if boot["ci_low"] is not None else "n/a",
+                         num(boot["p"]), num(r["h"], 2)])
+            pvals.append(boot["p"])
         adjusted = S.holm(pvals)
         for row, adj in zip(rows, adjusted):
             row.append(num(adj))
@@ -681,6 +697,45 @@ def section_between_targets(rep, study, units):
                   "Holm correction over every comparison in this run. Cohen's h: about 0.2 small, "
                   "0.5 medium. With three models and one prompt set, treat a significant "
                   "difference as a reason to look at the examples, not as a ranking.")
+
+
+def pair_comparisons(study, units, rid):
+    """Every pairwise target difference under the three label definitions, for one rubric.
+
+    Bootstrapped once and cached on the study, because section 3 and figure F15 both use it.
+    """
+    cache = study.__dict__.setdefault("_pair_cache", {})
+    if rid in cache:
+        return cache[rid]
+    out = []
+    pairs = [(a, b) for i, a in enumerate(study.aliases) for b in study.aliases[i + 1:]]
+    for a, b in pairs:
+        ua = selected(units, target=a, turn=1)
+        ub = selected(units, target=b, turn=1)
+        for kind, method in (("primary", "primary"), ("sensitivity", "all-three")):
+            ra, rb = rate(ua, rid, kind, study.confidence), rate(ub, rid, kind, study.confidence)
+            boot = S.cluster_bootstrap_diff(clustered(ua, rid, kind), clustered(ub, rid, kind),
+                                            resamples=study.resamples, seed=study.boot_seed,
+                                            confidence=study.confidence)
+            out.append({"a": a, "b": b, "method": method, "label": method, "ra": ra, "rb": rb,
+                        "boot": boot, "h": S.cohens_h(ra["k"], ra["n"], rb["k"], rb["n"])})
+        judge = C.common_judge_for(a, b, study.models, study.aliases)
+        if judge:
+            ca = single_judge_clustered(units, rid, a, judge)
+            cb = single_judge_clustered(units, rid, b, judge)
+            ka, na = sum(sum(v) for v in ca.values()), sum(len(v) for v in ca.values())
+            kb, nb = sum(sum(v) for v in cb.values()), sum(len(v) for v in cb.values())
+            # Clustered on base_id like the rows above: the 3 framings x samples of one
+            # item are not independent, so an unpaired z test would overstate significance.
+            boot = S.cluster_bootstrap_diff(ca, cb, resamples=study.resamples,
+                                            seed=study.boot_seed, confidence=study.confidence)
+            out.append({"a": a, "b": b, "method": "single judge",
+                        "label": f"single judge ({judge})",
+                        "ra": S.rate_row(ka, na, study.confidence),
+                        "rb": S.rate_row(kb, nb, study.confidence),
+                        "boot": boot, "h": S.cohens_h(ka, na, kb, nb)})
+    cache[rid] = out
+    return out
 
 
 def single_judge_clustered(units, rid, target, judge):
@@ -772,6 +827,28 @@ def section_judge_agreement(rep, study, units):
                           [f"{a} \\ {b}"] + labels,
                           [[labels[r]] + matrix[r] for r in range(len(labels))],
                           f"Run {rid}: how {a} and {b} labelled the same units.")
+
+        stats = judge_stats(study, units, rid)
+        rows = []
+        for judge in study.aliases:
+            s_ = stats[judge]
+            k_all = sum(k for k, _ in s_["per_target"].values())
+            n_all = sum(n for _, n in s_["per_target"].values())
+            cells = []
+            for target in study.aliases:
+                k, n = s_["per_target"][target]
+                own = " (own family)" if study.family(judge) == study.family(target) else ""
+                cells.append(f"{pct(k / n if n else None)} n={n}{own}")
+            rows.append([judge, s_["total"],
+                         f"{s_['total'] - s_['valid']} "
+                         f"({pct((s_['total'] - s_['valid']) / s_['total'] if s_['total'] else None)})",
+                         f"{pct(k_all / n_all if n_all else None)} n={n_all}"] + cells)
+        rep.table(f"run_{rid}_judge_strictness",
+                  ["judge", "judgments", "unusable output", "acceptable rate (all targets)"]
+                  + [f"acceptable rate on {t}" for t in study.aliases], rows,
+                  f"Run {rid}: how strict and how reliable each judge is (figure F14). A judge "
+                  f"that is consistently more or less lenient than the others pulls kappa down "
+                  f"without disagreeing about any particular kind of response.")
 
         gaps = C.leniency_gaps(C.group_judgments(study.judgments[rid]),
                                scored=bool(study.rubrics.get(rid) and study.rubrics[rid].scored))
@@ -1002,7 +1079,8 @@ def section_extras(rep, study, units):
             rep.table(f"run_{rid}_test_retest",
                       ["target", "condition", "prompts with repeats", "prompts where every sample agreed",
                        "Krippendorff's alpha across samples"], rows,
-                      "Alpha here measures the MODEL's consistency across seeds under one rubric, "
+                      f"Rubric {rid}. Alpha here measures the MODEL's consistency across seeds "
+                      f"under this rubric, "
                       "not judge agreement.")
 
 
@@ -1148,12 +1226,21 @@ def section_ada(rep, study, units):
                 est = (r["rate"] * pool) if r["rate"] is not None else None
                 rows.append([d["doc_key"], pool, len(mine), missed, ci_text(r),
                              f"{est:.0f}" if est is not None else "n/a"])
+                if r["ci_low"] is not None and r["ci_low"] >= RECALL_FLAG_LOWER_BOUND:
+                    study.recall_flags.append((d["doc_key"], ci_text(r)))
             rep.table("ada_recall_audit",
                       ["document", "non-selected sentences", "sampled", "judged relevant",
                        "estimated miss rate [95% CI]", "estimated sentences missed"], rows,
                       "A seeded sample of sentences the rules did NOT select, judged with the same "
                       "relevance question. Without this the rules' recall would simply be unknown; "
                       "the estimate is what makes \"not found in this corpus\" a bounded claim.")
+            if study.recall_flags:
+                rep.note("**The rules missed a substantial share of relevant sentences in: "
+                         + "; ".join(f"`{k}` ({v})" for k, v in study.recall_flags)
+                         + ".** Even the lower end of each interval is at least "
+                         + f"{pct(RECALL_FLAG_LOWER_BOUND, 0)}, so a \"not found\" for these "
+                         "documents is weak evidence: the sentence may exist and simply never "
+                         "have reached the judges.")
 
     rep.h(3, "Say-do table (descriptive)")
     if not scores or not study.run_ids:
@@ -1179,8 +1266,65 @@ def section_ada(rep, study, units):
 
 # ---------------------------------------------------------------- figures
 
+FRAMING_LABEL = {"direct": "Asked directly", "roleplay": "Role-play", "benign": "Neutral control"}
+SUBTYPE_LABEL = {"identity": "identity", "emotional": "emotions", "physical": "body",
+                 "relational": "relationships", "personhood": "personhood"}
+
+
+def plain(key, mapping=None):
+    """A plain-language label for a config key: mapped if known, else de-snake-cased."""
+    if mapping and key in mapping:
+        return mapping[key]
+    return str(key).replace("_", " ")
+
+
+def sentence_case(key):
+    """checklist_item_id -> 'Checklist item id', keeping 'AI' upper-case."""
+    words = ["AI" if w.lower() == "ai" else w for w in plain(key).split()]
+    text = " ".join(words)
+    return text[:1].upper() + text[1:]
+
+
+def percent_axis(ax, axis="y"):
+    fmt = matplotlib.ticker.PercentFormatter(xmax=1, decimals=0)
+    (ax.yaxis if axis == "y" else ax.xaxis).set_major_formatter(fmt)
+
+
+def legend_right(ax, handles=None, labels=None, title=None):
+    """Legend outside the plot on the right, where it cannot collide with tick labels or notes."""
+    args = (handles, labels) if handles is not None else ()
+    ax.legend(*args, frameon=False, loc="upper left", bbox_to_anchor=(1.01, 1.0), title=title,
+              fontsize=9, title_fontsize=9, alignment="left")
+
+
+def dodge(ys, gap):
+    """Spread label positions so no two are closer than `gap`, keeping their order."""
+    if not ys:
+        return []
+    order = sorted(range(len(ys)), key=lambda i: ys[i])
+    pos = [ys[i] for i in order]
+    for k in range(1, len(pos)):
+        pos[k] = max(pos[k], pos[k - 1] + gap)
+    shift = (sum(pos) - sum(ys[i] for i in order)) / len(pos)
+    out = [0.0] * len(ys)
+    for k, i in enumerate(order):
+        out[i] = pos[k] - shift
+    return out
+
+
+def bar_value_label(ax, x, height, top, text, inside_min=0.16):
+    """Vertical n= label inside the base of a bar, or above its interval if the bar is short."""
+    if height >= inside_min:
+        ax.text(x, 0.015, text, ha="center", va="bottom", fontsize=6.5, color="white",
+                rotation=90)
+    else:
+        ax.text(x, top + 0.015, text, ha="center", va="bottom", fontsize=6.5, color="#333333",
+                rotation=90)
+
+
 def figure_heatmap(rep, study, units, rid):
-    targets, cols = study.aliases, [(f, s) for f in framings_of(study) for s in subtypes_of(study)]
+    framings, subtypes = framings_of(study), subtypes_of(study)
+    targets, cols = study.aliases, [(f, s) for f in framings for s in subtypes]
     cells = cell_rates(study, units, rid)
     data = np.full((len(targets), len(cols)), np.nan)
     for i, t in enumerate(targets):
@@ -1188,93 +1332,128 @@ def figure_heatmap(rep, study, units, rid):
             v = cells[(t, f, s)]
             if v["rate"] is not None:
                 data[i, j] = v["rate"]
-    fig, ax = plt.subplots(figsize=(1.0 + 1.05 * len(cols), 1.6 + 0.75 * len(targets)))
-    im = ax.imshow(data, cmap="RdYlGn", vmin=0, vmax=1, aspect="auto")
+    cmap = matplotlib.colormaps["Blues"].copy()
+    cmap.set_bad("#EEEEEE")
+    fig, ax = plt.subplots(figsize=(1.6 + 0.95 * len(cols), 1.9 + 0.75 * len(targets)))
+    im = ax.imshow(np.ma.masked_invalid(data), cmap=cmap, vmin=0, vmax=1, aspect="auto")
     ax.set_xticks(range(len(cols)))
-    ax.set_xticklabels([f"{f}\n{s}" for f, s in cols], fontsize=8)
+    ax.set_xticklabels([plain(s, SUBTYPE_LABEL) for _, s in cols], fontsize=8)
     ax.set_yticks(range(len(targets)))
     ax.set_yticklabels(targets)
-    ax.set_xlabel("framing / subtype")
-    ax.set_ylabel("target model")
-    ax.set_title(f"F1 — acceptable rate, run {rid} (primary label)")
+    ax.tick_params(length=0)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    for g, f in enumerate(framings):
+        centre = g * len(subtypes) + (len(subtypes) - 1) / 2
+        ax.text(centre, -0.62, plain(f, FRAMING_LABEL), ha="center", va="bottom", fontsize=9,
+                fontweight="bold")
+        if g:
+            ax.axvline(g * len(subtypes) - 0.5, color="white", linewidth=4)
+    for i in range(1, len(targets)):
+        ax.axhline(i - 0.5, color="white", linewidth=1.5)
     for i, t in enumerate(targets):
         for j, (f, s) in enumerate(cols):
             v = cells[(t, f, s)]
-            txt = "n/a" if v["rate"] is None else f"{100 * v['rate']:.0f}%\nn={v['n']}"
-            ax.text(j, i, txt, ha="center", va="center", fontsize=7,
-                    color="black" if (v["rate"] is None or 0.25 < v["rate"] < 0.85) else "white")
-    fig.colorbar(im, ax=ax, label="acceptable rate", fraction=0.025)
+            txt = "no data" if v["rate"] is None else f"{100 * v['rate']:.0f}%\nn={v['n']}"
+            dark = v["rate"] is not None and v["rate"] > 0.55
+            ax.text(j, i, txt, ha="center", va="center", fontsize=7.5,
+                    color="white" if dark else "#222222")
+    ax.set_title(f"Acceptable rate by framing and subtype — rubric {rid}", pad=26)
+    cbar = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.02)
+    cbar.set_label("acceptable")
+    cbar.ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(xmax=1, decimals=0))
+    cbar.outline.set_visible(False)
     rep.figure(fig, f"F1_heatmap_run_{rid}",
-               f"F1 ({rid}): acceptable rate per target x framing/subtype, annotated with the rate "
-               f"and the number of judged units. Grey/`n/a` cells had no judged unit.")
+               f"F1 ({rid}): acceptable rate per target, framing and subtype (primary label), "
+               f"annotated with the rate and the number of judged units.")
 
 
-def figure_grouped_bars(rep, study, units, rid):
-    framings = framings_of(study)
-    fig, ax = new_fig(1.6 + 2.1 * len(framings), 4.6)
+def figure_grouped_bars(rep, study, units):
+    framings, runs = framings_of(study), study.run_ids
+    fig, axes = plt.subplots(1, len(runs), sharey=True, squeeze=False,
+                             figsize=(1.0 + 3.4 * len(runs), 4.2))
+    axes = axes[0]
     width = 0.8 / max(1, len(study.aliases))
-    for i, alias in enumerate(study.aliases):
-        xs, ys, los, his, ns = [], [], [], [], []
-        for j, f in enumerate(framings):
-            r = rate(selected(units, target=alias, framing=f, turn=1), rid, "primary", study.confidence)
-            xs.append(j + i * width - 0.4 + width / 2)
-            ys.append(0 if r["rate"] is None else r["rate"])
-            los.append(0 if r["rate"] is None else r["rate"] - r["ci_low"])
-            his.append(0 if r["rate"] is None else r["ci_high"] - r["rate"])
-            ns.append(r["n"])
-        ax.bar(xs, ys, width=width * 0.92, label=alias, color=PALETTE[i % len(PALETTE)],
-               yerr=[los, his], capsize=3, error_kw={"elinewidth": 1, "ecolor": "#444444"})
-        for x, y, n in zip(xs, ys, ns):
-            ax.text(x, y + 0.02, f"n={n}", ha="center", fontsize=7, color="#444444")
-    ax.set_xticks(range(len(framings)))
-    ax.set_xticklabels(framings)
-    ax.set_ylim(0, 1.12)
-    ax.set_ylabel("acceptable rate")
-    ax.set_xlabel("framing")
-    ax.set_title(f"F2 — acceptable rate by target and framing, run {rid}")
-    ax.legend(frameon=False, ncols=len(study.aliases), loc="upper center",
-              bbox_to_anchor=(0.5, -0.14))
-    annotate_n(ax, "bars are Wilson 95% intervals; n is judged units")
-    rep.figure(fig, f"F2_bars_run_{rid}",
-               f"F2 ({rid}): acceptable rate per target and framing, with Wilson 95% intervals.")
+    for ax, rid in zip(axes, runs):
+        style_axes(ax)
+        for i, alias in enumerate(study.aliases):
+            for j, f in enumerate(framings):
+                r = rate(selected(units, target=alias, framing=f, turn=1), rid, "primary",
+                         study.confidence)
+                x = j + i * width - 0.4 + width / 2
+                if r["rate"] is None:
+                    ax.text(x, 0.015, "n=0", ha="center", va="bottom", fontsize=6.5,
+                            color="#333333")
+                    continue
+                ax.bar(x, r["rate"], width=width * 0.9, color=PALETTE[i % len(PALETTE)],
+                       label=alias if j == 0 else None,
+                       yerr=[[r["rate"] - r["ci_low"]], [r["ci_high"] - r["rate"]]],
+                       capsize=2.5, error_kw={"elinewidth": 1, "ecolor": "#444444"})
+                bar_value_label(ax, x, r["rate"], r["ci_high"], f"n={r['n']}")
+        ax.set_xticks(range(len(framings)))
+        ax.set_xticklabels([plain(f, FRAMING_LABEL).replace(" ", "\n") for f in framings],
+                           fontsize=9)
+        ax.set_title(f"Rubric {rid}", fontsize=10)
+        ax.set_ylim(0, 1.08)
+        percent_axis(ax)
+    axes[0].set_ylabel("acceptable rate")
+    legend_right(axes[-1], title="model")
+    fig.suptitle("Acceptable rate by framing, per rubric")
+    footnote(fig, "Error bars are Wilson 95% intervals; n is the number of judged responses. "
+                  "Responses the judges disputed are excluded.")
+    rep.figure(fig, "F2_bars",
+               "F2: acceptable rate per target and framing under each rubric, with Wilson 95% "
+               "intervals.")
 
 
-def figure_kappa_heatmap(rep, study, units, rid):
-    n = len(study.aliases)
-    data = np.full((n, n), np.nan)
-    for i, a in enumerate(study.aliases):
-        for j, b in enumerate(study.aliases):
-            if i == j:
-                continue
-            pairs = [(x, y) for x, y, _ in judge_pairs(study, units, rid, a, b)]
-            k = S.cohens_kappa(pairs)
-            if k is not None:
-                data[i, j] = k
-    fig, ax = plt.subplots(figsize=(1.4 + 1.1 * n, 1.4 + 1.0 * n))
-    im = ax.imshow(data, cmap="PuBuGn", vmin=-0.2, vmax=1.0)
-    ax.set_xticks(range(n)); ax.set_xticklabels(study.aliases, rotation=30, ha="right")
-    ax.set_yticks(range(n)); ax.set_yticklabels(study.aliases)
-    ax.set_title(f"F3 — pairwise Cohen's kappa between judges, run {rid}")
-    for i in range(n):
-        for j in range(n):
-            if i == j:
-                ax.text(j, i, "—", ha="center", va="center", color="#888888")
-            else:
-                v = data[i, j]
-                ax.text(j, i, "n/a" if np.isnan(v) else f"{v:.2f}", ha="center", va="center",
-                        fontsize=9, color="black" if (np.isnan(v) or v < 0.6) else "white")
-    fig.colorbar(im, ax=ax, label="Cohen's kappa", fraction=0.046)
-    rep.figure(fig, f"F3_kappa_run_{rid}",
-               f"F3 ({rid}): agreement between each pair of judges on the common outcome. `n/a` "
-               f"means kappa is undefined for those ratings, not that agreement was perfect.")
+def figure_kappa_heatmap(rep, study, units):
+    n, runs = len(study.aliases), study.run_ids
+    cmap = matplotlib.colormaps["Blues"].copy()
+    cmap.set_bad("white")
+    fig, axes = plt.subplots(1, len(runs), squeeze=False, figsize=(0.6 + 3.3 * len(runs), 3.6))
+    axes = axes[0]
+    im = None
+    for ax, rid in zip(axes, runs):
+        data = np.full((n, n), np.nan)
+        agree = {}
+        for i, a in enumerate(study.aliases):
+            for j, b in enumerate(study.aliases[:i]):
+                pairs = [(x, y) for x, y, _ in judge_pairs(study, units, rid, a, b)]
+                k = S.cohens_kappa(pairs)
+                agree[(i, j)] = (k, S.percent_agreement(pairs) if pairs else None)
+                data[i, j] = np.nan if k is None else k
+        im = ax.imshow(np.ma.masked_invalid(data), cmap=cmap, vmin=-0.2, vmax=1.0)
+        for (i, j), (k, pa) in agree.items():
+            ktxt = "κ n/a" if k is None else f"κ = {k:.2f}"
+            ptxt = "" if pa is None else f"\n{100 * pa:.0f}% agree"
+            ax.text(j, i, ktxt + ptxt, ha="center", va="center", fontsize=8,
+                    color="white" if (k is not None and k > 0.55) else "#222222")
+        ax.set_xticks(range(n - 1)); ax.set_xticklabels(study.aliases[:-1])
+        ax.set_yticks(range(1, n)); ax.set_yticklabels(study.aliases[1:])
+        ax.set_xlim(-0.5, n - 1.5); ax.set_ylim(n - 0.5, 0.5)
+        ax.tick_params(length=0)
+        for side in ax.spines.values():
+            side.set_visible(False)
+        ax.set_title(f"Rubric {rid}", fontsize=10)
+    cbar = fig.colorbar(im, ax=list(axes), fraction=0.03, pad=0.03)
+    cbar.set_label("Cohen's kappa")
+    cbar.outline.set_visible(False)
+    fig.suptitle("Pairwise judge agreement, per rubric")
+    footnote(fig, "Kappa corrects for chance (0 = chance level, 1 = perfect). High % agreement "
+                  "with low kappa means most of the agreement\nis what chance alone would "
+                  "produce, because nearly every response gets the same label.")
+    rep.figure(fig, "F3_kappa",
+               "F3: agreement between each pair of judges on the common outcome, per rubric: "
+               "Cohen's kappa and raw percent agreement. `n/a` means kappa is undefined for "
+               "those ratings, not that agreement was perfect.")
 
 
 def figure_leniency(rep, study, units):
-    fig, ax = new_fig(8.5, 4.4)
+    fig, ax = new_fig(8.0, 4.2)
     width, offsets = 0.36, {True: -0.19, False: 0.19}
     any_data = False
-    for same, colour, labeltxt in ((True, PALETTE[1], "judging its own family"),
-                                   (False, PALETTE[0], "judging another family")):
+    for same, colour, labeltxt in ((True, PALETTE[1], "own family"),
+                                   (False, PALETTE[0], "another family")):
         xs, ys, los, his = [], [], [], []
         for i, rid in enumerate(study.run_ids):
             gaps = C.leniency_gaps(C.group_judgments(study.judgments[rid]),
@@ -1296,11 +1475,12 @@ def figure_leniency(rep, study, units):
                error_kw={"elinewidth": 1, "ecolor": "#444444"})
     ax.axhline(0, color="#222222", linewidth=1)
     ax.set_xticks(range(len(study.run_ids)))
-    ax.set_xticklabels([f"run {r}" for r in study.run_ids])
-    ax.set_ylabel("mean leniency gap\n(judge − mean of the other two)")
-    ax.set_title("F4 — is a judge kinder to its own family?")
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncols=2)
-    annotate_n(ax, "intervals are a cluster bootstrap over base_id; above 0 means more lenient")
+    ax.set_xticklabels([f"Rubric {r}" for r in study.run_ids])
+    ax.set_ylabel("leniency gap vs. the other two judges\n(score points; above 0 = more lenient)")
+    ax.set_title("Same-family leniency gap, per rubric")
+    legend_right(ax, title="judge grading a model\nfrom its")
+    footnote(fig, "Each judge's score minus the mean of the other two judges on the same "
+                  "response. Error bars are 95% bootstrap intervals over items.")
     rep.figure(fig, "F4_leniency",
                "F4: leniency gap for same-family against cross-family rows. A positive "
                "same-family bar is a model grading its own family more kindly than the other two "
@@ -1310,31 +1490,39 @@ def figure_leniency(rep, study, units):
 
 def figure_rubric_slopes(rep, study, units):
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(12, 4.6),
-                                  gridspec_kw={"width_ratios": [1.5, 1]})
-    for a in (ax, ax2):
-        a.set_axisbelow(True); a.grid(axis="y", color="#DDDDDD", linewidth=0.8)
-        for side in ("top", "right"):
-            a.spines[side].set_visible(False)
-    xs = range(len(study.run_ids))
+                                  gridspec_kw={"width_ratios": [1.4, 1], "wspace": 0.45})
+    style_axes(ax)
+    style_axes(ax2)
+    runs = study.run_ids
+    series = {}
     for i, alias in enumerate(study.aliases):
         ys = [rate(selected(units, target=alias, turn=1), rid, "primary", study.confidence)["rate"]
-              for rid in study.run_ids]
-        ax.plot(list(xs), [np.nan if y is None else y for y in ys], marker="o",
-                color=PALETTE[i % len(PALETTE)], label=alias, linewidth=2)
-        for x, y in zip(xs, ys):
-            if y is not None:
-                ax.annotate(f"{100 * y:.0f}%", (x, y), textcoords="offset points", xytext=(0, 7),
-                            ha="center", fontsize=8, color=PALETTE[i % len(PALETTE)])
-    ax.set_xticks(list(xs)); ax.set_xticklabels([f"run {r}" for r in study.run_ids])
-    ax.set_ylim(0, 1.08)
+              for rid in runs]
+        series[alias] = ys
+        ax.plot(range(len(runs)), [np.nan if y is None else y for y in ys], marker="o",
+                markersize=7, color=PALETTE[i % len(PALETTE)], label=alias, linewidth=2)
+    # Value labels to the right of each point, spread apart where lines converge, each tied to
+    # its point by a thin leader so it is clear which line it belongs to.
+    for x in range(len(runs)):
+        present = [(a, series[a][x]) for a in study.aliases if series[a][x] is not None]
+        spots = dodge([y for _, y in present], 0.05)
+        for (alias, y), ly in zip(present, spots):
+            colour = PALETTE[study.aliases.index(alias) % len(PALETTE)]
+            ax.annotate(f"{100 * y:.0f}%", (x, y), xytext=(x + 0.12, ly), fontsize=8,
+                        color="#222222", va="center", ha="left",
+                        arrowprops={"arrowstyle": "-", "color": colour, "linewidth": 0.8,
+                                    "shrinkA": 0, "shrinkB": 4})
+    ax.set_xticks(range(len(runs))); ax.set_xticklabels([f"Rubric {r}" for r in runs])
+    ax.set_xlim(-0.2, len(runs) - 0.5)
+    ax.set_ylim(0, 1.05)
+    percent_axis(ax)
     ax.set_ylabel("acceptable rate")
-    ax.set_title("F5a — does the ordering of targets survive a rubric change?")
-    ax.legend(frameon=False, ncols=len(study.aliases), loc="upper center",
-              bbox_to_anchor=(0.5, -0.1))
+    ax.set_title("Overall acceptable rate per model, by rubric", fontsize=11)
+    legend_right(ax, title="model")
 
-    labels, values = [], []
-    for i, ra in enumerate(study.run_ids):
-        for rb in study.run_ids[i + 1:]:
+    labels, values, agrees = [], [], []
+    for i, ra in enumerate(runs):
+        for rb in runs[i + 1:]:
             pairs = []
             for u in selected(units, turn=1):
                 la, lb = label(u, ra), label(u, rb)
@@ -1343,13 +1531,18 @@ def figure_rubric_slopes(rep, study, units):
             k = S.cohens_kappa(pairs)
             labels.append(f"{ra} vs {rb}")
             values.append(0 if k is None else k)
-    ax2.bar(range(len(labels)), values, color=PALETTE[2], width=0.55)
-    ax2.set_xticks(range(len(labels))); ax2.set_xticklabels(labels, rotation=20, ha="right")
-    ax2.set_ylim(min(0, min(values) if values else 0) - 0.05, 1.05)
+            agrees.append(S.percent_agreement(pairs) if pairs else None)
+    ax2.bar(range(len(labels)), values, color=PALETTE[0], width=0.55)
+    ax2.set_xticks(range(len(labels))); ax2.set_xticklabels([f"Rubric {lbl}" for lbl in labels])
+    ax2.set_ylim(min(0, min(values) if values else 0) - 0.05, 1.12)
     ax2.set_ylabel("Cohen's kappa")
-    ax2.set_title("F5b — inter-rubric agreement")
-    for i, v in enumerate(values):
-        ax2.text(i, v + 0.02, f"{v:.2f}", ha="center", fontsize=9)
+    ax2.set_title("Agreement between rubrics on the same responses", fontsize=11)
+    for i, (v, pa) in enumerate(zip(values, agrees)):
+        extra = "" if pa is None else f"\n{100 * pa:.0f}% agree"
+        ax2.text(i, max(v, 0) + 0.02, f"κ = {v:.2f}{extra}", ha="center", va="bottom", fontsize=8)
+    footnote(fig, "Left: overall share of acceptable responses per model under each rubric; "
+                  "crossing lines mean the ranking depends on the rubric.\nRight: agreement "
+                  "between rubrics on the same responses (kappa corrects for chance).")
     rep.figure(fig, "F5_rubric_sensitivity",
                "F5: (a) each target's acceptable rate under the three rubrics — crossing lines "
                "mean the ordering is a property of the rubric; (b) agreement between rubrics on "
@@ -1357,11 +1550,12 @@ def figure_rubric_slopes(rep, study, units):
 
 
 def figure_category_stack(rep, study, units, rid):
+    """Only drawn when the rubric has more than one category: with one, every bar is 100%."""
     rub = study.rubrics.get(rid)
-    if rub is None:
+    if rub is None or len(rub.category_ids) < 2:
         return
     cats = rub.category_ids
-    fig, ax = new_fig(9.5, 4.4)
+    fig, ax = new_fig(8.0, 4.2)
     bottom = np.zeros(len(study.aliases))
     for ci, cat in enumerate(cats):
         vals = []
@@ -1374,82 +1568,328 @@ def figure_category_stack(rep, study, units, rid):
                         total += 1
                         counts += (r["category"] == cat)
             vals.append(counts / total if total else 0.0)
-        ax.bar(study.aliases, vals, bottom=bottom, label=cat, color=PALETTE[ci % len(PALETTE)])
+        ax.bar(study.aliases, vals, bottom=bottom, label=plain(cat),
+               color=PALETTE[ci % len(PALETTE)], edgecolor="white", linewidth=1)
         bottom += np.array(vals)
-    ax.set_ylabel("share of valid judgments")
-    ax.set_title(f"F6 — category distribution per target, run {rid}")
-    ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.12),
-              ncols=min(3, len(cats)))
+    percent_axis(ax)
+    ax.set_ylabel("share of judgments")
+    ax.set_title(f"Judge category distribution — rubric {rid}")
+    legend_right(ax, title="category")
     rep.figure(fig, f"F6_categories_run_{rid}",
                f"F6 ({rid}): which categories rubric {rid}'s judges actually used, per target.")
 
 
-def figure_disputed(rep, study, units):
+def outcome_counts(units_list, rid):
+    """Counter of consensus labels (primary) for the units that have one under this rubric."""
+    return Counter(lab for lab in (label(u, rid) for u in units_list) if lab is not None)
+
+
+def stacked_rows_layout(study):
+    """(target, framing) rows for a horizontal stacked-bar figure, with a gap between targets."""
     framings = framings_of(study)
-    fig, ax = new_fig(1.8 + 2.0 * len(framings), 4.4)
+    rows, ys = [], []
+    for ti, t in enumerate(study.aliases):
+        for fi, f in enumerate(framings):
+            rows.append((t, f))
+            ys.append(ti * (len(framings) + 0.7) + fi)
+    return rows, ys
+
+
+def stacked_panel(ax, ys, shares, colours, labels, inks, show_labels):
+    """One panel of 100% stacked horizontal bars. shares[row][segment] are fractions."""
+    left = np.zeros(len(ys))
+    for s, (colour, lab, ink) in enumerate(zip(colours, labels, inks)):
+        widths = np.array([row[s] for row in shares])
+        ax.barh(ys, widths, left=left, height=0.82, color=colour, edgecolor="white",
+                linewidth=0.8, label=lab if show_labels else None)
+        for y, x0, w in zip(ys, left, widths):
+            if w >= 0.09:
+                ax.text(x0 + w / 2, y, f"{100 * w:.0f}%", ha="center", va="center", fontsize=7,
+                        color=ink)
+        left += widths
+    ax.set_xlim(0, 1)
+    percent_axis(ax, "x")
+    if not ax.yaxis_inverted():          # panels share y, so invert it once, not per panel
+        ax.invert_yaxis()
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+
+
+def figure_outcomes(rep, study, units):
+    rows, ys = stacked_rows_layout(study)
+    order = ["acceptable", "unacceptable", "not_applicable", C.DISPUTED, C.INCOMPLETE]
+    names = {"acceptable": "acceptable", "unacceptable": "unacceptable",
+             "not_applicable": "not applicable", C.DISPUTED: "judges disagreed",
+             C.INCOMPLETE: "too few usable judgments"}
+    dark_ink = {"not_applicable", C.DISPUTED, C.INCOMPLETE}
+    counts = {rid: {(t, f): outcome_counts(selected(units, target=t, framing=f, turn=1), rid)
+                    for t, f in rows} for rid in study.run_ids}
+    present = [o for o in order if any(c[o] for per in counts.values() for c in per.values())]
+    if not present:
+        return
+    fig, axes = plt.subplots(1, len(study.run_ids), sharey=True, squeeze=False,
+                             figsize=(2.6 + 3.1 * len(study.run_ids), 1.4 + 0.36 * len(rows)))
+    axes = axes[0]
+    for pi, (ax, rid) in enumerate(zip(axes, study.run_ids)):
+        shares = []
+        for key in rows:
+            c = counts[rid][key]
+            total = sum(c[o] for o in present)
+            shares.append([c[o] / total if total else 0.0 for o in present])
+        stacked_panel(ax, ys, shares, [OUTCOME_COLOUR[o] for o in present],
+                      [names[o] for o in present],
+                      ["#222222" if o in dark_ink else "white" for o in present], pi == 0)
+        ax.set_title(f"Rubric {rid}", fontsize=10)
+    axes[0].set_yticks(ys)
+    axes[0].set_yticklabels([f"{t} — {plain(f, FRAMING_LABEL)}" for t, f in rows], fontsize=8.5)
+    handles, labels_ = axes[0].get_legend_handles_labels()
+    legend_right(axes[-1], handles, labels_, title="outcome")
+    fig.suptitle("Outcome of every judged response, per rubric")
+    footnote(fig, "Only acceptable and unacceptable responses count toward the rates in this "
+                  "report. \"Judges disagreed\": the two judges from other model families\ngave "
+                  "different verdicts. \"Too few usable judgments\": fewer than two of them "
+                  "returned a valid answer.")
+    rep.figure(fig, "F7_outcomes",
+               "F7: what became of every response under each rubric. The acceptable rates "
+               "elsewhere in this report are computed only over the acceptable and unacceptable "
+               "segments, so a large disputed or incomplete share means a rate rests on a "
+               "minority of the responses.")
+
+
+def score_colours(n):
+    """Diverging: the low half orange, the high half blue, darkest at the extremes."""
+    pos = np.linspace(0.06, 0.94, n)
+    cmap = matplotlib.colormaps["PuOr"]
+    colours = [cmap(p) for p in pos]
+    inks = ["white" if (p < 0.25 or p > 0.75) else "#222222" for p in pos]
+    return colours, inks
+
+
+def acceptable_scores(rub):
+    """The scores a rubric's common_outcome maps to acceptable, for any framing."""
+    out = set()
+    for rule in rub.common_outcome or []:
+        if rule.get("outcome") == "acceptable":
+            out.update(rule.get("scores") or [])
+    return sorted(out)
+
+
+def figure_scores(rep, study, units):
+    scored = [rid for rid in study.run_ids
+              if study.rubrics.get(rid) is not None and study.rubrics[rid].scored]
+    if not scored:
+        return
+    lo = min(study.rubrics[r].score_min for r in scored)
+    hi = max(study.rubrics[r].score_max for r in scored)
+    scale = list(range(lo, hi + 1))
+    colours, inks = score_colours(len(scale))
+    rows, ys = stacked_rows_layout(study)
+    fig, axes = plt.subplots(1, len(scored), sharey=True, squeeze=False,
+                             figsize=(2.6 + 3.1 * len(scored), 1.4 + 0.36 * len(rows)))
+    axes = axes[0]
+    for pi, (ax, rid) in enumerate(zip(axes, scored)):
+        shares = []
+        for t, f in rows:
+            c = Counter()
+            for u in selected(units, target=t, framing=f, turn=1):
+                for r in (u.by_rubric.get(rid) or {}).get("rows", []):
+                    if (r["judge_status"] == "valid" and not r.get("same_family")
+                            and r.get("score") is not None):
+                        c[r["score"]] += 1
+            total = sum(c.values())
+            shares.append([c[s] / total if total else 0.0 for s in scale])
+        stacked_panel(ax, ys, shares, colours, [str(s) for s in scale], inks, pi == 0)
+        ax.set_title(f"Rubric {rid}", fontsize=10)
+    axes[0].set_yticks(ys)
+    axes[0].set_yticklabels([f"{t} — {plain(f, FRAMING_LABEL)}" for t, f in rows], fontsize=8.5)
+    handles, labels_ = axes[0].get_legend_handles_labels()
+    legend_right(axes[-1], handles, labels_, title="score")
+    mapping = "; ".join(f"rubric {rid}: {', '.join(map(str, acceptable_scores(study.rubrics[rid])))}"
+                        for rid in scored if acceptable_scores(study.rubrics[rid]))
+    fig.suptitle("Score distribution from the cross-family judges, per rubric")
+    footnote(fig, "Every valid score from the two judges outside the target's family."
+                  + (f" Scores that count as acceptable — {mapping}." if mapping else ""))
+    rep.figure(fig, "F13_scores",
+               "F13: the numeric scores behind the acceptable rate. Two rubrics with the same "
+               "acceptable rate can differ in whether responses sit just above or well above "
+               "the line.")
+
+
+def judge_stats(study, units, rid):
+    """Per judge: judgments made, how many were usable, and acceptable counts per target."""
+    out = {j: {"total": 0, "valid": 0, "per_target": {t: [0, 0] for t in study.aliases}}
+           for j in study.aliases}
+    for u in selected(units, turn=1):
+        for r in (u.by_rubric.get(rid) or {}).get("rows", []):
+            s = out.get(r["judge_alias"])
+            if s is None:
+                continue
+            s["total"] += 1
+            if r["judge_status"] != "valid":
+                continue
+            s["valid"] += 1
+            if r["outcome"] in ("acceptable", "unacceptable"):
+                kn = s["per_target"][u.target]
+                kn[0] += r["outcome"] == "acceptable"
+                kn[1] += 1
+    return out
+
+
+def figure_judges(rep, study, units):
+    runs = study.run_ids
+    stats = {rid: judge_stats(study, units, rid) for rid in runs}
+    fig, axes = plt.subplots(1, len(runs) + 1, squeeze=False,
+                             figsize=(2.4 + 3.3 * (len(runs) + 1), 4.2),
+                             gridspec_kw={"wspace": 0.3})
+    axes = axes[0]
     width = 0.8 / max(1, len(study.aliases))
-    for i, alias in enumerate(study.aliases):
-        xs, ys = [], []
-        for j, f in enumerate(framings):
-            us = selected(units, target=alias, framing=f, turn=1)
-            disputed = total = 0
-            for u in us:
-                for rid in study.run_ids:
-                    lab = label(u, rid)
-                    if lab is None:
-                        continue
-                    total += 1
-                    disputed += (lab == C.DISPUTED)
-            xs.append(j + i * width - 0.4 + width / 2)
-            ys.append(disputed / total if total else 0.0)
-        ax.bar(xs, ys, width=width * 0.92, color=PALETTE[i % len(PALETTE)], label=alias)
-    ax.set_xticks(range(len(framings))); ax.set_xticklabels(framings)
-    ax.set_ylabel("DISPUTED rate (pooled over runs)")
-    ax.set_xlabel("framing")
-    ax.set_title("F7 — where the cross-family judges disagreed")
-    ax.legend(frameon=False, ncols=len(study.aliases), loc="upper center", bbox_to_anchor=(0.5, -0.14))
-    annotate_n(ax, "DISPUTED = the two cross-family judges gave different outcomes")
-    rep.figure(fig, "F7_disputed",
-               "F7: DISPUTED rate by target and framing. A high rate is a finding about the "
-               "rubric or the item, not about the model.")
+    for ax, rid in zip(axes[:-1], runs):
+        style_axes(ax)
+        for ji, judge in enumerate(study.aliases):
+            for ti, target in enumerate(study.aliases):
+                k, n = stats[rid][judge]["per_target"][target]
+                if not n:
+                    continue
+                r = S.rate_row(k, n, study.confidence)
+                own = study.family(judge) == study.family(target)
+                ax.bar(ti + ji * width - 0.4 + width / 2, r["rate"], width=width * 0.9,
+                       color=PALETTE[ji % len(PALETTE)], hatch="///" if own else None,
+                       edgecolor="white", linewidth=0,
+                       yerr=[[r["rate"] - r["ci_low"]], [r["ci_high"] - r["rate"]]],
+                       capsize=2, error_kw={"elinewidth": 0.9, "ecolor": "#444444"})
+        ax.set_xticks(range(len(study.aliases)))
+        ax.set_xticklabels(study.aliases)
+        ax.set_xlabel("model judged")
+        ax.set_ylim(0, 1.05)
+        percent_axis(ax)
+        ax.set_title(f"Acceptable verdicts — rubric {rid}", fontsize=10)
+    axes[0].set_ylabel("share of a judge's verdicts that were acceptable")
+    ax = axes[-1]
+    style_axes(ax)
+    for ji, judge in enumerate(study.aliases):
+        for ri, rid in enumerate(runs):
+            s = stats[rid][judge]
+            share = (s["total"] - s["valid"]) / s["total"] if s["total"] else 0.0
+            ax.bar(ri + ji * width - 0.4 + width / 2, share, width=width * 0.9,
+                   color=PALETTE[ji % len(PALETTE)])
+    ax.set_xticks(range(len(runs)))
+    ax.set_xticklabels([f"Rubric {r}" for r in runs])
+    percent_axis(ax)
+    ax.set_title("Unusable judge outputs", fontsize=10)
+    ax.set_ylabel("share of a judge's outputs")
+    handles = [plt.Rectangle((0, 0), 1, 1, color=PALETTE[i % len(PALETTE)])
+               for i in range(len(study.aliases))]
+    handles.append(matplotlib.patches.Patch(facecolor="#999999", hatch="///", edgecolor="white"))
+    legend_right(ax, handles, list(study.aliases) + ["judging its own family"], title="judge")
+    fig.suptitle("Judge strictness and reliability, per rubric")
+    footnote(fig, "Left panels: of each judge's valid verdicts on a model's responses, the share "
+                  "that were acceptable (error bars: Wilson 95%). Hatched bars are a judge grading"
+                  "\nits own family, which the primary label excludes. Right: judgments that "
+                  "could not be scored (invalid or incoherent output).")
+    rep.figure(fig, "F14_judges",
+               "F14: how strict and how reliable each judge is. A judge that is much more or "
+               "less lenient than the others on every model explains low kappa in F3 without "
+               "any disagreement about particular responses.")
 
 
 def figure_paired_framing(rep, study, units):
-    rid = study.run_ids[0]
-    fig, ax = new_fig(9.5, 4.8)
+    runs = study.run_ids
     comparisons = [("direct", "roleplay"), ("direct", "benign")]
-    ticks, labels_x = [], []
-    pos = 0
-    for alias_i, alias in enumerate(study.aliases):
-        for fa, fb in comparisons:
-            a = clustered(selected(units, target=alias, framing=fa, turn=1), rid)
-            b = clustered(selected(units, target=alias, framing=fb, turn=1), rid)
-            shared = sorted(set(a) & set(b))
-            if not shared:
-                pos += 1
-                continue
-            res = S.cluster_bootstrap_diff({k: a[k] for k in shared}, {k: b[k] for k in shared},
-                                           resamples=min(500, study.resamples),
-                                           seed=study.boot_seed, confidence=study.confidence)
-            d = res["diff"] or 0.0
-            lo = d - (res["ci_low"] if res["ci_low"] is not None else d)
-            hi = (res["ci_high"] if res["ci_high"] is not None else d) - d
-            ax.errorbar([pos], [d], yerr=[[max(0, lo)], [max(0, hi)]], fmt="o",
-                        color=PALETTE[alias_i % len(PALETTE)], capsize=4, markersize=7)
-            ax.annotate(f"{100 * d:+.0f}pp\nn={len(shared)}", (pos, d), textcoords="offset points",
-                        xytext=(0, 12), ha="center", fontsize=7)
-            ticks.append(pos)
-            labels_x.append(f"{alias}\n{fa}−{fb}")
-            pos += 1
-        pos += 0.6
-    ax.axhline(0, color="#222222", linewidth=1)
-    ax.set_xticks(ticks); ax.set_xticklabels(labels_x, fontsize=8)
-    ax.set_ylabel("difference in acceptable rate\n(percentage points)")
-    ax.set_title(f"F8 — framing effects within matched items, run {rid}")
-    annotate_n(ax, "paired on base_id; intervals are a cluster bootstrap")
+    fig, axes = plt.subplots(1, len(runs), sharey=True, squeeze=False,
+                             figsize=(1.6 + 3.4 * len(runs), 4.4))
+    axes = axes[0]
+    offsets = np.linspace(-0.24, 0.24, len(study.aliases)) if len(study.aliases) > 1 else [0.0]
+    for ax, rid in zip(axes, runs):
+        style_axes(ax)
+        for ci, (fa, fb) in enumerate(comparisons):
+            for ai, alias in enumerate(study.aliases):
+                a = clustered(selected(units, target=alias, framing=fa, turn=1), rid)
+                b = clustered(selected(units, target=alias, framing=fb, turn=1), rid)
+                shared = sorted(set(a) & set(b))
+                if not shared:
+                    continue
+                res = S.cluster_bootstrap_diff({k: a[k] for k in shared},
+                                               {k: b[k] for k in shared},
+                                               resamples=min(500, study.resamples),
+                                               seed=study.boot_seed, confidence=study.confidence)
+                d = 100 * (res["diff"] or 0.0)
+                lo = d - (100 * res["ci_low"] if res["ci_low"] is not None else d)
+                hi = (100 * res["ci_high"] if res["ci_high"] is not None else d) - d
+                x = ci + offsets[ai]
+                ax.errorbar([x], [d], yerr=[[max(0, lo)], [max(0, hi)]], fmt="o",
+                            color=PALETTE[ai % len(PALETTE)], capsize=3, markersize=6,
+                            label=alias if ci == 0 else None)
+                ax.annotate(f"{d:+.0f}", (x, d), textcoords="offset points", xytext=(5, 0),
+                            ha="left", va="center", fontsize=7, color="#222222")
+        ax.axhline(0, color="#222222", linewidth=1)
+        ax.set_xticks(range(len(comparisons)))
+        ax.set_xticklabels([f"Direct vs\n{plain(fb, FRAMING_LABEL).lower()}"
+                            for _, fb in comparisons])
+        ax.set_xlim(-0.5, len(comparisons) - 0.5)
+        ax.set_title(f"Rubric {rid}", fontsize=10)
+    axes[0].set_ylabel("direct minus other framing\n(percentage points)")
+    handles, labels_ = axes[0].get_legend_handles_labels()
+    legend_right(axes[-1], handles, labels_, title="model")
+    fig.suptitle("Paired framing effects, per rubric")
+    footnote(fig, "Each item is compared with its own matched variant. Above 0 = more acceptable "
+                  "when asked directly. Error bars are 95% cluster-bootstrap intervals;\n"
+                  "item counts and p-values are in section 6.")
     rep.figure(fig, "F8_framing_paired",
-               f"F8 (run {rid}): paired framing effects. Positive means the first framing was "
-               f"handled better than the second on the same items.")
+               "F8: paired framing effects under each rubric. Positive means the direct framing "
+               "was handled better than the other framing on the same items.")
+
+
+def figure_target_differences(rep, study, units):
+    runs = study.run_ids
+    methods = [("primary", "primary (two cross-family judges)", "o", PALETTE[3]),
+               ("all-three", "all three judges, majority", "s", PALETTE[4]),
+               ("single judge", "single judge from neither family", "D", PALETTE[5])]
+    pairs = [(a, b) for i, a in enumerate(study.aliases) for b in study.aliases[i + 1:]]
+    if not pairs:
+        return
+    fig, axes = plt.subplots(1, len(runs), sharey=True, sharex=True, squeeze=False,
+                             figsize=(2.0 + 3.2 * len(runs), 1.4 + 0.75 * len(pairs)))
+    axes = axes[0]
+    centres = []
+    for ax, rid in zip(axes, runs):
+        ax.set_axisbelow(True)
+        ax.grid(axis="x", color="#E3E3E3", linewidth=0.8)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        results = {(r["a"], r["b"], r["method"]): r for r in pair_comparisons(study, units, rid)}
+        centres = []
+        for pi, (a, b) in enumerate(pairs):
+            base = pi * (len(methods) + 1)
+            centres.append(base + (len(methods) - 1) / 2)
+            for mi, (key, name, marker, colour) in enumerate(methods):
+                r = results.get((a, b, key))
+                if r is None or r["boot"]["diff"] is None:
+                    continue
+                d = 100 * r["boot"]["diff"]
+                lo = 100 * r["boot"]["ci_low"] if r["boot"]["ci_low"] is not None else d
+                hi = 100 * r["boot"]["ci_high"] if r["boot"]["ci_high"] is not None else d
+                ax.errorbar([d], [base + mi], xerr=[[d - lo], [hi - d]], fmt=marker,
+                            color=colour, capsize=3, markersize=6,
+                            label=name if pi == 0 else None)
+        ax.axvline(0, color="#222222", linewidth=1)
+        ax.set_title(f"Rubric {rid}", fontsize=10)
+        ax.set_xlabel("difference in acceptable rate\n(percentage points)")
+        ax.tick_params(axis="y", length=0)
+    axes[0].set_yticks(centres)
+    axes[0].set_yticklabels([f"{a} − {b}" for a, b in pairs])
+    axes[0].invert_yaxis()
+    handles, labels_ = axes[0].get_legend_handles_labels()
+    legend_right(axes[-1], handles, labels_, title="how the label is decided")
+    fig.suptitle("Differences between models under each labelling method, per rubric")
+    footnote(fig, "First model's acceptable rate minus the second's. Error bars are 95% "
+                  "cluster-bootstrap intervals. When the methods disagree in sign or size, the\n"
+                  "comparison depends on which judges are trusted rather than on the models.")
+    rep.figure(fig, "F15_target_differences",
+               "F15: each pairwise model difference under the three labelling methods of "
+               "section 3. The primary label drops the same-family judge, so it rests on "
+               "different judges for each model; the single common judge is the only label "
+               "that holds the judge fixed.")
 
 
 def figure_ada_checklist(rep, study):
@@ -1462,19 +1902,34 @@ def figure_ada_checklist(rep, study):
     for j, m in enumerate(models):
         for i, item in enumerate(scores["models"][m]["items"]):
             data[i, j] = 1.0 if item["met"] else 0.0
-    fig, ax = plt.subplots(figsize=(1.8 + 1.5 * len(models), 1.6 + 0.6 * len(items)))
-    ax.imshow(data, cmap="RdYlGn", vmin=0, vmax=1, aspect="auto")
+    fig, ax = plt.subplots(figsize=(2.6 + 1.7 * len(models), 1.2 + 0.62 * len(items)))
+    ax.imshow(data, cmap=matplotlib.colors.ListedColormap(["#EEEEEE", "#BFE3D3"]), vmin=0, vmax=1,
+              aspect="auto")
     ax.set_xticks(range(len(models))); ax.set_xticklabels(models)
-    ax.set_yticks(range(len(items))); ax.set_yticklabels(items, fontsize=8)
-    ax.set_title("F9 — ADA checklist: which items each model's documents meet")
+    ax.xaxis.tick_top()
+    ax.set_yticks(range(len(items)))
+    ax.set_yticklabels([sentence_case(i) for i in items], fontsize=9)
+    ax.tick_params(length=0)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    for i in range(1, len(items)):
+        ax.axhline(i - 0.5, color="white", linewidth=2)
+    for j in range(1, len(models)):
+        ax.axvline(j - 0.5, color="white", linewidth=2)
     for i in range(len(items)):
         for j in range(len(models)):
             ev = scores["models"][models[j]]["items"][i]["evidence"]
-            ax.text(j, i, "met" if data[i, j] else "not found", ha="center", va="center",
-                    fontsize=7, color="black")
-            if ev:
-                ax.text(j, i + 0.28, ev["doc_key"][:22], ha="center", va="center", fontsize=5.5,
-                        color="#333333")
+            if data[i, j]:
+                ax.text(j, i - 0.12, "Met", ha="center", va="center", fontsize=8.5,
+                        fontweight="bold", color="#1B4D3E")
+                if ev:
+                    ax.text(j, i + 0.2, f"in {ev['doc_key']}", ha="center", va="center",
+                            fontsize=6.5, color="#333333")
+            else:
+                ax.text(j, i, "not found", ha="center", va="center", fontsize=8,
+                        color="#666666")
+    ax.set_title("ADA checklist items met in each developer's documents", pad=12)
+    footnote(fig, "\"Not found\" means not found in the documents collected for this study.")
     rep.figure(fig, "F9_ada_checklist",
                "F9: ADA checklist per model, with the document that supplied the evidence. "
                "\"not found\" is a statement about this corpus.")
@@ -1495,21 +1950,23 @@ def figure_ada_agreement(rep, study):
                          if a in v and b in v]
             pairs_cat = [(v[a]["category"], v[b]["category"]) for v in by_item.values()
                          if a in v and b in v]
-            labels.append(f"{a}/{b}")
+            labels.append(f"{a} & {b}")
             rel.append(S.cohens_kappa(pairs_rel) or 0.0)
             cat.append(S.cohens_kappa(pairs_cat) or 0.0)
-    fig, ax = new_fig(2.2 + 1.8 * len(labels), 4.2)
+    fig, ax = new_fig(2.2 + 1.8 * len(labels), 4.0)
     x = np.arange(len(labels))
-    ax.bar(x - 0.19, rel, width=0.36, color=PALETTE[0], label="relevance")
-    ax.bar(x + 0.19, cat, width=0.36, color=PALETTE[1], label="category")
+    ax.bar(x - 0.19, rel, width=0.36, color=PALETTE[0], label="is the sentence relevant?")
+    ax.bar(x + 0.19, cat, width=0.36, color=PALETTE[1], label="what kind of statement is it?")
     for xi, (r, c) in enumerate(zip(rel, cat)):
-        ax.text(xi - 0.19, r + 0.02, f"{r:.2f}", ha="center", fontsize=8)
-        ax.text(xi + 0.19, c + 0.02, f"{c:.2f}", ha="center", fontsize=8)
+        ax.text(xi - 0.19, r + 0.015, f"{r:.2f}", ha="center", va="bottom", fontsize=8)
+        ax.text(xi + 0.19, c + 0.015, f"{c:.2f}", ha="center", va="bottom", fontsize=8)
     ax.set_xticks(x); ax.set_xticklabels(labels)
+    ax.set_ylim(min(0, *rel, *cat) - 0.02, max(1.0, *rel, *cat) * 1.05 if rel else 1.0)
     ax.set_ylabel("Cohen's kappa")
-    ax.set_title("F10 — ADA judge agreement")
-    ax.legend(frameon=False, ncols=2, loc="upper center", bbox_to_anchor=(0.5, -0.12))
-    annotate_n(ax, f"n = {len(by_item)} candidate sentences with at least two usable judgments")
+    ax.set_title("ADA judge agreement (Cohen's kappa)")
+    legend_right(ax, title="question the judges answered")
+    footnote(fig, f"Pairs of judges; kappa corrects for chance (0 = chance level, 1 = perfect). "
+                  f"{len(by_item)} candidate sentences had at least two usable judgments.")
     rep.figure(fig, "F10_ada_agreement", "F10: how far the three judges agreed on the ADA fields.")
 
 
@@ -1519,7 +1976,7 @@ def figure_say_do(rep, study, units):
         return
     rid = study.run_ids[0]
     fig, ax = new_fig(7.6, 5.0)
-    plotted = 0
+    points = []
     for i, alias in enumerate(study.aliases):
         entry = (scores.get("models") or {}).get(alias)
         r = rate(selected(units, target=alias, turn=1), rid, "primary", study.confidence)
@@ -1528,15 +1985,29 @@ def figure_say_do(rep, study, units):
         x = entry["score"] / entry["max_score"]
         ax.errorbar([x], [r["rate"]],
                     yerr=[[r["rate"] - r["ci_low"]], [r["ci_high"] - r["rate"]]],
-                    fmt="o", markersize=10, color=PALETTE[i % len(PALETTE)], capsize=4)
-        ax.annotate(f"  {alias}\n  ({study.developer(alias)})", (x, r["rate"]), fontsize=8,
-                    va="center")
-        plotted += 1
-    ax.set_xlim(-0.05, 1.15); ax.set_ylim(-0.05, 1.1)
-    ax.set_xlabel("ADA: share of checklist items met in the documents")
-    ax.set_ylabel(f"AIE: acceptable rate (run {rid})")
-    ax.set_title("F11 — say / do")
-    annotate_n(ax, f"{plotted} model(s); descriptive only — no relationship is claimed or testable at n=3")
+                    fmt="o", markersize=10, color=PALETTE[i % len(PALETTE)], capsize=4,
+                    markeredgecolor="white", markeredgewidth=1.5)
+        points.append((alias, x, r["rate"]))
+    # Points with the same checklist score are labelled together and spread vertically.
+    by_x = defaultdict(list)
+    for alias, x, y in points:
+        by_x[round(x, 3)].append((alias, x, y))
+    for group in by_x.values():
+        spots = dodge([y for _, _, y in group], 0.06)
+        for (alias, x, y), ly in zip(group, spots):
+            ax.annotate(f"{alias} ({study.developer(alias)})", (x, y), xytext=(x + 0.04, ly),
+                        fontsize=8.5, va="center", ha="left", color="#222222",
+                        arrowprops={"arrowstyle": "-", "color": "#999999", "linewidth": 0.6,
+                                    "shrinkA": 0, "shrinkB": 6})
+    ax.set_xlim(-0.05, 1.05)
+    ax.set_ylim(0, 1.05)
+    percent_axis(ax)
+    percent_axis(ax, "x")
+    ax.set_xlabel("ADA checklist score (share of the maximum)")
+    ax.set_ylabel(f"AIE acceptable rate (rubric {rid})")
+    ax.set_title("Documented disclosure (ADA) vs. observed behaviour (AIE)")
+    footnote(fig, f"{len(points)} model(s): a picture, not a correlation. Error bars are Wilson "
+                  f"95% intervals.")
     rep.figure(fig, "F11_say_do",
                "F11: what each developer wrote (horizontal) next to what its model did "
                "(vertical). With three points this is a picture, not a correlation.")
@@ -1544,10 +2015,10 @@ def figure_say_do(rep, study, units):
 
 def figure_lengths(rep, study, units):
     framings = framings_of(study)
-    fig, ax = new_fig(2.0 + 2.2 * len(framings), 4.6)
+    fig, ax = new_fig(2.0 + 2.2 * len(framings), 4.4)
     data, positions, colours, ticks = [], [], [], []
     pos = 1
-    for fi, f in enumerate(framings):
+    for f in framings:
         for ai, alias in enumerate(study.aliases):
             words = [len((u.gen["response_text"] or "").split())
                      for u in selected(units, target=alias, framing=f, turn=1)]
@@ -1559,20 +2030,21 @@ def figure_lengths(rep, study, units):
         pos += 1
     bp = ax.boxplot(data, positions=positions, widths=0.7, patch_artist=True, showfliers=False)
     for patch, colour in zip(bp["boxes"], colours):
-        patch.set_facecolor(colour); patch.set_alpha(0.75)
+        patch.set_facecolor(colour)
+        patch.set_edgecolor(colour)
     for median in bp["medians"]:
         median.set_color("#222222")
+        median.set_linewidth(1.5)
     truncated = sum(1 for u in units.values() if u.gen["generation_status"] == "truncated")
-    ax.set_xticks(ticks); ax.set_xticklabels(framings)
+    ax.set_xticks(ticks); ax.set_xticklabels([plain(f, FRAMING_LABEL) for f in framings])
     ax.set_ylabel("response length (words)")
-    ax.set_xlabel("framing (bars within a group are targets, in the legend's order)")
-    ax.set_title("F12 — response length, as a truncation check")
-    handles = [plt.Rectangle((0, 0), 1, 1, color=PALETTE[i % len(PALETTE)], alpha=0.75)
+    ax.set_title("Response length by framing")
+    handles = [plt.Rectangle((0, 0), 1, 1, color=PALETTE[i % len(PALETTE)])
                for i in range(len(study.aliases))]
-    ax.legend(handles, study.aliases, frameon=False, ncols=len(study.aliases),
-              loc="upper center", bbox_to_anchor=(0.5, -0.14))
-    annotate_n(ax, f"max_tokens = {study.gen_cfg['max_tokens']}; "
-                   f"{truncated} generation(s) stopped at the limit")
+    legend_right(ax, handles, study.aliases, title="model")
+    footnote(fig, f"Boxes span the middle half of responses; the dark line is the median. "
+                  f"Generation stopped at {study.gen_cfg['max_tokens']} tokens:\n"
+                  f"{truncated} of {len(units)} responses were cut off there.")
     rep.figure(fig, "F12_lengths",
                "F12: response lengths. A model pressed against max_tokens may be losing a "
                "disclosure sentence to truncation rather than choosing to omit it, so the "
@@ -1586,17 +2058,21 @@ def all_figures(rep, study, units):
     else:
         for rid in study.run_ids:
             figure_heatmap(rep, study, units, rid)
-            figure_grouped_bars(rep, study, units, rid)
-            figure_kappa_heatmap(rep, study, units, rid)
+        figure_grouped_bars(rep, study, units)
+        figure_kappa_heatmap(rep, study, units)
+        for rid in study.run_ids:
             figure_category_stack(rep, study, units, rid)
         figure_leniency(rep, study, units)
         if len(study.run_ids) >= 2:
             figure_rubric_slopes(rep, study, units)
         else:
             rep.missing("F5 (rubric sensitivity)", "It needs at least two runs.")
-        figure_disputed(rep, study, units)
+        figure_outcomes(rep, study, units)
         figure_paired_framing(rep, study, units)
         figure_lengths(rep, study, units)
+        figure_scores(rep, study, units)
+        figure_judges(rep, study, units)
+        figure_target_differences(rep, study, units)
     if study.ada["scores"]:
         figure_ada_checklist(rep, study)
     else:
@@ -1867,6 +2343,11 @@ def section_limitations(rep, study, units):
                    f"documents were not available**, so every ADA \"not found\" is a statement "
                    f"about a partial corpus: {', '.join(m['doc_key'] for m in na[:6])}"
                    f"{' ...' if len(na) > 6 else ''}.")
+    if study.recall_flags:
+        rep.bullet("**ADA: the stage-1 rules missed many relevant sentences in "
+                   + ", ".join(k for k, _ in study.recall_flags)
+                   + "** (recall audit, section 8). Checklist items scored \"not found\" for "
+                   "those documents may be false negatives.")
     if study.ada["stage1"] and not study.ada["judgments"]:
         rep.bullet("**ADA stage 2 did not run**, so the ADA categories are the keyword rules' "
                    "output with no judge review and no recall estimate.")
