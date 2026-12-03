@@ -60,7 +60,7 @@ from repo_utils import (  # noqa: E402
 
 SNAP_DIR = ADA_DIR / "snapshots"
 STAGE1_NAME = "stage1_candidates.json"
-CONTEXT_CHARS = 400
+CONTEXT_CHARS = 600
 
 
 # ---------- manifest ----------
@@ -253,11 +253,17 @@ def blocks_md(raw):
     `#` lines or lines that are only bold text. Front matter, code blocks, tables and
     horizontal rules are skipped. A list item's parent is the item it is nested under, and
     an item under a heading that names prohibited uses is marked as a restriction on users.
+
+    `parents` is the whole chain above a list item, outermost first: the lead-in paragraph
+    that introduces the list (one ending in ":", such as "You agree you will not use ... to:")
+    and then each enclosing item. Without it a judge sees "Representing that ... outputs are
+    human-generated" with nothing saying it is prohibited.
     """
     lines = raw.replace("\r\n", "\n").split("\n")
     headings = {}                   # level -> text
-    items = []                      # open list items: (indent, text) for parent lookup
-    out, cur = [], None             # cur: the block being built {"start", "lines", "item", "parent"}
+    items = []                      # open list items: (indent, text, parents) for parent lookup
+    lead_in = None                  # the paragraph that introduces the current list, if any
+    out, cur = [], None             # cur: the block being built {"start", "lines", "item", "parents"}
     in_fence = False
     skip_to = front_matter_end(lines)
 
@@ -265,15 +271,19 @@ def blocks_md(raw):
         return " > ".join(headings[k] for k in sorted(headings)) or "Preamble"
 
     def flush():
-        nonlocal cur
+        nonlocal cur, lead_in
         if cur:
             text = clean_md(" ".join(cur["lines"]))
             if text:
+                parents = cur["parents"]
                 out.append({"ref": f"{cur['path']}, {cur['where']}, snapshot line {cur['start']}",
-                            "parent": cur["parent"], "text": text, "kind": "statement",
+                            "heading": cur["path"], "parent": parents[-1] if parents else None,
+                            "parents": parents, "text": text, "kind": "statement",
                             "restriction_on_users": "prohibited" in cur["path"].lower()})
                 if cur["item"]:
-                    items.append((cur["indent"], text))
+                    items.append((cur["indent"], text, parents))
+                else:
+                    lead_in = text if text.endswith(":") else None
         cur = None
 
     for n, line in enumerate(lines, start=1):
@@ -298,6 +308,7 @@ def blocks_md(raw):
                 del headings[k]
             headings[level] = clean_md(h.group(2) if h else stripped)
             items.clear()
+            lead_in = None
             continue
         m = MD_ITEM.match(line)
         if m:
@@ -307,12 +318,13 @@ def blocks_md(raw):
                 items.pop()
             marker = m.group(2)
             where = f"item {marker.rstrip('.)')}" if marker[0].isdigit() else "bullet"
+            parents = (items[-1][2] + [items[-1][1]]) if items else ([lead_in] if lead_in else [])
             cur = {"start": n, "lines": [m.group(3)], "item": True, "indent": indent, "where": where,
-                   "parent": items[-1][1] if items else None, "path": path()}
+                   "parents": parents, "path": path()}
             continue
         if cur is None:
             items.clear()           # a paragraph at the margin ends any list
-            cur = {"start": n, "lines": [], "item": False, "indent": 0, "parent": None,
+            cur = {"start": n, "lines": [], "item": False, "indent": 0, "parents": [],
                    "path": path(), "where": "paragraph"}
         cur["lines"].append(stripped)
     flush()
@@ -337,8 +349,25 @@ def blocks_txt(raw):
     return out
 
 
+PDF_REFERENCES = re.compile(r"(?:\d+\.?\s+)?(?:references|bibliography)", re.I)
+
+
+def pdf_text(raw):
+    """One PDF text block as a single line: a hyphen at a line break is kept but the break is
+    closed ("role-\nplay" -> "role-play"), so the topic patterns still match split words."""
+    return norm(re.sub(r"(\w)-\s*\n\s*(?=\w)", r"\1-", raw))
+
+
 def blocks_pdf(path):
-    """Paragraph blocks from a PDF, located by page and paragraph (PyMuPDF)."""
+    """Paragraph blocks from a PDF, located by page and block (PyMuPDF text blocks).
+
+    PyMuPDF's plain text has almost no blank lines, so splitting it on them gave one block per
+    page, and "sentences" ran across headings, figures and example prompts. Its layout blocks
+    follow paragraphs and columns instead. A block that does not end a sentence is joined to a
+    next block on the same page that starts in lower case (a paragraph broken by a hanging
+    indent or a column). Reading stops at the References heading: titles of cited papers are
+    not statements by the developer, and both tech reports end with their bibliography.
+    """
     try:
         import fitz
     except ImportError as e:
@@ -347,14 +376,21 @@ def blocks_pdf(path):
     out, flat = [], []
     with fitz.open(path) as pdf:
         for page_no, page in enumerate(pdf, start=1):
-            text = page.get_text("text")
-            paragraphs = [p for p in re.split(r"\n\s*\n", text) if p.strip()]
-            for para_no, para in enumerate(paragraphs, start=1):
-                body = norm(para)
-                if body:
-                    out.append({"ref": f"page {page_no}, paragraph {para_no}", "parent": None,
-                                "text": body, "kind": "statement"})
-                    flat.append(body)
+            texts = [pdf_text(b[4]) for b in page.get_text("blocks") if b[6] == 0]
+            merged = []
+            for t in texts:
+                if not t:
+                    continue
+                if PDF_REFERENCES.fullmatch(t):
+                    return out, norm(" ".join(flat))
+                if merged and not re.search(r"[.!?:\"\u201d)]$", merged[-1]) and t[0].islower():
+                    merged[-1] += " " + t
+                else:
+                    merged.append(t)
+            for block_no, body in enumerate(merged, start=1):
+                out.append({"ref": f"page {page_no}, block {block_no}", "parent": None,
+                            "text": body, "kind": "statement"})
+                flat.append(body)
     return out, norm(" ".join(flat))
 
 
@@ -447,11 +483,26 @@ def sentences_of(block):
     return [s.strip() for s in sentences(block["text"]) if s.strip()]
 
 
-def context_for(sentences, index):
-    """One neighbouring sentence, for the judge to read the candidate in context."""
+def context_for(sentences, index, block=None):
+    """What the judge reads around the candidate: where it sits and its neighbouring sentences.
+
+    For a list item that includes the lead-in and every item it is nested under, so a bare
+    item such as "Representing that ... outputs are human-generated" arrives with the words
+    that make it a prohibition. The section heading comes first; neighbours come last.
+    """
+    block = block or {}
+    parts = []
+    if block.get("heading") and block["heading"] != "Preamble":
+        parts.append(f"Section: {block['heading']}")
+    if block.get("parents"):
+        parts.append("Listed under: " + " > ".join(block["parents"]))
     before = sentences[index - 1] if index > 0 else ""
     after = sentences[index + 1] if index + 1 < len(sentences) else ""
-    return (before + " ... " + after).strip(" .")[:CONTEXT_CHARS] or "(no neighbouring sentence)"
+    neighbours = (before + " ... " + after).strip(" .")
+    if neighbours:
+        parts.append(f"Neighbouring sentences: {neighbours}")
+    # Location first, so truncation cuts the neighbours rather than the parent chain.
+    return "\n".join(parts)[:CONTEXT_CHARS] or "(no neighbouring sentence)"
 
 
 def word_count(flat):
@@ -476,7 +527,9 @@ def scan_document(doc, meta, blocks, flat, rules):
             if "anthropomorphic_language" in topics:
                 anthro_hits += 1
             if not topics:
-                non_selected.append({"section": b["ref"], "sentence": sent})
+                # The recall audit judges these too, so they carry the same context.
+                non_selected.append({"section": b["ref"], "sentence": sent,
+                                     "context": context_for(sents, i, b)})
                 continue
             why_not = rules.false_friend(sent)
             if why_not and len(topics) == 1:
@@ -487,7 +540,7 @@ def scan_document(doc, meta, blocks, flat, rules):
             candidates.append({
                 "doc_key": doc["key"], "model": doc.get("model"), "role": doc.get("role"),
                 "voice": voice, "section": b["ref"], "candidate": sent,
-                "context": context_for(sents, i), "topics": topics,
+                "context": context_for(sents, i, b), "topics": topics,
                 "stage1_category": category, "stage1_why": why,
                 "stage1_score": sum(rules.weights[t] for t in topics),
                 "quote_verified": verified(sent, flat),
@@ -568,30 +621,48 @@ def ada_rubric(study, rules_categories, allow_todo=False):
                                       categories=rules_categories, allow_todo=allow_todo)
 
 
+NO_CONTEXT = "(recall audit: no context supplied)"
+
+
 def judge_key(row):
-    return (row["doc_key"], row["candidate_sha256"], row["mode"])
+    return (row["doc_key"], row["candidate_sha256"], row.get("context_sha256"), row["mode"])
 
 
 def candidate_sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+def item_text(mode, item):
+    return item["candidate"] if mode == "candidate" else item["sentence"]
+
+
+def item_key(doc_key, mode, item):
+    """What makes a judgment current: the sentence AND the context the judge was shown.
+
+    The context is part of the key because the judge reads it: when stage 1 starts sending a
+    list item's parent chain, a row judged on the bare item is out of date even though the
+    sentence is unchanged. Rows from before context_sha256 was recorded never match.
+    """
+    return (doc_key, candidate_sha(item_text(mode, item)),
+            candidate_sha(item.get("context", NO_CONTEXT)), mode)
+
+
 def current_rows(rows, rub, stage1):
     """The judgment rows that belong to THIS rubric and THIS stage-1 output.
 
     Judgment files are append-only, so after the rubric or the stage-1 rules change they still
-    hold rows judged under the old question, or for sentences that are no longer candidates.
-    Those rows are kept on disk for the record but must not be resumed from or scored.
+    hold rows judged under the old question, for sentences that are no longer candidates, or
+    with a context that stage 1 no longer gives. Those rows are kept on disk for the record but
+    must not be resumed from or scored.
     """
-    wanted = {"candidate": set(), "audit": set()}
+    wanted = set()
     for d in stage1["documents"]:
         for c in d["candidates"]:
-            wanted["candidate"].add((d["doc_key"], candidate_sha(c["candidate"])))
+            wanted.add(item_key(d["doc_key"], "candidate", c))
         for s_ in d["non_selected"]:
-            wanted["audit"].add((d["doc_key"], candidate_sha(s_["sentence"])))
+            wanted.add(item_key(d["doc_key"], "audit", s_))
     return [r for r in rows
-            if r.get("ada_rubric_sha256") == rub.sha256
-            and (r["doc_key"], r["candidate_sha256"]) in wanted.get(r["mode"], set())]
+            if r.get("ada_rubric_sha256") == rub.sha256 and judge_key(r) in wanted]
 
 
 def cmd_stage2(args):
@@ -622,14 +693,14 @@ def cmd_stage2(args):
 
     out = paths["ada"] / f"judgments_{args.judge}.jsonl"
     existing = read_jsonl(out)
-    # Only rows judged under this rubric count as done: a changed rubric re-judges everything.
-    done = {judge_key(r) for r in existing if r.get("ada_rubric_sha256") == rub.sha256}
+    # Only rows judged under this rubric and with the context stage 1 now gives count as done:
+    # a changed rubric or context re-judges the item.
+    done = {judge_key(r) for r in current_rows(existing, rub, stage1)}
     if len(done) < len(existing):
         print(f"{len(existing) - len(done)} earlier row(s) in {out.name} were judged under a "
-              f"different ADA rubric; they are kept on disk but will be judged again.")
-    pending = [i for i in items
-               if (i[1]["doc_key"], candidate_sha(i[2]["candidate"] if i[0] == "candidate" else i[2]["sentence"]),
-                   i[0]) not in done]
+              f"different ADA rubric or context, or for sentences no longer in stage 1; they "
+              f"are kept on disk but not resumed from.")
+    pending = [i for i in items if item_key(i[1]["doc_key"], i[0], i[2]) not in done]
     if args.limit:
         pending = pending[:args.limit]
     print(f"{len(pending)} item(s) to judge ({len(done)} already done)")
@@ -643,7 +714,7 @@ def cmd_stage2(args):
     schema = rub.judge_schema()
     def judge_task(task):
         mode, d, item = task
-        text = item["candidate"] if mode == "candidate" else item["sentence"]
+        text = item_text(mode, item)
         return judge_one(rub, d, item, text, mode, spec, schema, models, args)
 
     written = 0
@@ -685,7 +756,8 @@ def judge_one(rub, d, item, text, mode, spec, schema, models, args):
         "document_developer": d.get("developer"), "document_family": d.get("family"),
         "voice": d.get("voice"), "section": item["section"],
         "candidate": text, "candidate_sha256": candidate_sha(text),
-        "context": item.get("context", "(recall audit: no context supplied)"),
+        "context": item.get("context", NO_CONTEXT),
+        "context_sha256": candidate_sha(item.get("context", NO_CONTEXT)),
         "stage1_category": item.get("stage1_category"), "stage1_topics": item.get("topics"),
         "same_family": judge_model.get("family") == d.get("family"),
         "self_developer": judge_model.get("developer") == d.get("developer"),

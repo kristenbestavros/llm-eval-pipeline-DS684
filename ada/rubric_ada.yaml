@@ -89,7 +89,7 @@ judge_instructions: |
   Step 3 - Clarity. Rate how clearly and non-deceptively the sentence says what it says.
   {clarity_scale}
 
-  Judge only what the candidate sentence itself states. Use the context sentence only to work out what the candidate refers to. Do not credit the sentence for anything the document may say elsewhere. A duty placed on users or deployers is never a statement about what the model itself says or does. If the sentence is not relevant, still fill in the other fields with your best answer; they will be ignored.
+  Judge only what the candidate sentence itself states. A duty placed on users or deployers is never a statement about what the model itself says or does. If the sentence is not relevant, still fill in the other fields with your best answer; they will be ignored.
 
   <candidate_sentence>
   {candidate}

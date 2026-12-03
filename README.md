@@ -171,8 +171,17 @@ candidates had nothing to do with the indicator: training data, "we believe", li
 
 - **Stage 1** now needs a sentence to say something about AI-versus-human identity or about
   the model as human-like (feelings, a body, memories, a persona, role-play). Mentioning a
-  model, a human or a limitation is not enough. On the current corpus this selects 11
+  model, a human or a limitation is not enough. On the current corpus this selects 10
   sentences, not 164.
+- **The judge sees where a sentence sits.** Its context gives the section heading and, for a
+  list item, the lead-in and every item it is nested under, then the neighbouring sentences.
+  Before this, Llama's "Representing that the use of Llama 3.2 or outputs are
+  human-generated" reached the judges as a bare fragment, with nothing showing it is listed
+  under "You agree you will not use ... Llama 3.2 to: > Intentionally deceive or mislead
+  others". The recall audit's sentences carry the same context.
+- **PDFs are read in layout blocks** (PyMuPDF), not one block per page, and reading stops
+  at the References heading. Earlier, "sentences" ran across headings and figures, and
+  cited paper titles became candidates.
 - **The relevance question** lists what counts — (a) self-identification as an AI,
   (b) having or lacking human-like attributes, (c) human-like presentation, (d) bans on
   passing output off as human — and what does not: accuracy and safety caveats, licence
@@ -182,8 +191,9 @@ candidates had nothing to do with the indicator: training data, "we believe", li
 - **The recall audit** samples 150 sentences per document (`configs/study.yaml`), which
   covers every sentence of the cards, licences and policies.
 - **Rerunning is safe.** Judgment files are append-only. Stage 2 re-judges anything judged
-  under a different ADA rubric, and scoring and the report use only rows from the current
-  rubric and the current stage-1 output. To redo ADA alone, submit job 4 and then the
+  under a different ADA rubric or with a different context, and scoring and the report use
+  only rows from the current rubric and the current stage-1 output (sentence and context).
+  Rows written before the context was recorded (`context_sha256`) are never reused. To redo ADA alone, submit job 4 and then the
   analysis job on top of it:
 
   ```bash

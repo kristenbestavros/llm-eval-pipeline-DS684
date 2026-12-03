@@ -770,6 +770,32 @@ class AdaReaders(unittest.TestCase):
         for t in texts:
             self.assertTrue(ad.verified(t, flat), t)
 
+    POLICY = (
+        "**Prohibited Uses**\n\n"
+        "You agree you will not use the model to:\n\n"
+        "1. Intentionally deceive others, including:\n"
+        "    1. Representing that outputs are human-generated\n"
+        "2. Fail to disclose known dangers\n"
+    )
+
+    def test_list_items_reach_the_judge_with_their_lead_in_and_parents(self):
+        """A bare list item reads as a fragment; the words making it a prohibition sit above it."""
+        import ada_disclosure as ad
+        blocks = ad.blocks_md(self.POLICY)
+        item = next(b for b in blocks if b["text"].startswith("Representing"))
+        self.assertEqual(item["parents"], ["You agree you will not use the model to:",
+                                           "Intentionally deceive others, including:"])
+        top = next(b for b in blocks if b["text"].startswith("Fail"))
+        self.assertEqual(top["parents"], ["You agree you will not use the model to:"])
+        context = ad.context_for([item["text"]], 0, item)
+        self.assertIn("Section: Prohibited Uses", context)
+        self.assertIn("You agree you will not use the model to: > Intentionally deceive", context)
+
+    def test_pdf_line_break_hyphens_are_closed(self):
+        import ada_disclosure as ad
+        self.assertEqual(ad.pdf_text("enhancing role-\nplay and human-\n generated text\n"),
+                         "enhancing role-play and human-generated text")
+
     def test_plain_text_is_read_in_paragraphs(self):
         import ada_disclosure as ad
         blocks = ad.blocks_txt("   Apache License\n   Version 2.0\n\n   1. Definitions.\n")
@@ -891,12 +917,18 @@ class AdaDisclosure(unittest.TestCase):
         audit = self.result["non_selected"][0]
         base = {"doc_key": self.result["doc_key"], "ada_rubric_sha256": rub.sha256}
         current = {**base, "mode": "candidate",
-                   "candidate_sha256": self.ad.candidate_sha(cand["candidate"])}
+                   "candidate_sha256": self.ad.candidate_sha(cand["candidate"]),
+                   "context_sha256": self.ad.candidate_sha(cand["context"])}
         audit_row = {**base, "mode": "audit",
-                     "candidate_sha256": self.ad.candidate_sha(audit["sentence"])}
+                     "candidate_sha256": self.ad.candidate_sha(audit["sentence"]),
+                     "context_sha256": self.ad.candidate_sha(audit["context"])}
         old_rubric = {**current, "ada_rubric_sha256": "0" * 64}
         gone = {**current, "candidate_sha256": self.ad.candidate_sha("no longer a candidate")}
-        kept = self.ad.current_rows([current, audit_row, old_rubric, gone], rub, stage1)
+        # Judged on a context stage 1 no longer gives (e.g. before list parents were sent).
+        old_context = {**current, "context_sha256": self.ad.candidate_sha("(no neighbouring sentence)")}
+        no_context_recorded = {k: v for k, v in current.items() if k != "context_sha256"}
+        kept = self.ad.current_rows([current, audit_row, old_rubric, gone, old_context,
+                                     no_context_recorded], rub, stage1)
         self.assertEqual(kept, [current, audit_row])
 
     def test_checklist_scoring_requires_verified_relevant_evidence(self):

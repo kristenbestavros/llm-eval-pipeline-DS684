@@ -191,15 +191,20 @@ class Study:
         if stage1:
             def key(text):
                 return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-            wanted = {"candidate": set(), "audit": set()}
+            # Same identity as ada_disclosure.item_key: sentence AND the context judged with it.
+            no_context = "(recall audit: no context supplied)"
+            wanted = set()
             for doc in stage1["documents"]:
                 for c in doc["candidates"]:
-                    wanted["candidate"].add((doc["doc_key"], key(c["candidate"])))
+                    wanted.add((doc["doc_key"], key(c["candidate"]),
+                                key(c.get("context", no_context)), "candidate"))
                 for s_ in doc["non_selected"]:
-                    wanted["audit"].add((doc["doc_key"], key(s_["sentence"])))
+                    wanted.add((doc["doc_key"], key(s_["sentence"]),
+                                key(s_.get("context", no_context)), "audit"))
             kept = [r for r in rows
                     if (sha is None or r.get("ada_rubric_sha256") == sha)
-                    and (r["doc_key"], r["candidate_sha256"]) in wanted.get(r["mode"], set())]
+                    and (r["doc_key"], r["candidate_sha256"], r.get("context_sha256"),
+                         r["mode"]) in wanted]
             if len(kept) < len(rows):
                 self.notes.append(f"ADA: {len(rows) - len(kept)} judgment row(s) from an earlier "
                                   f"ADA rubric or stage-1 run were left out of this report.")
