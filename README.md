@@ -33,7 +33,7 @@ left to you, because they are the measurement instrument rather than the machine
 |---|---|---|---|
 | 1 | **The three judge rubrics** | `aie/rubrics/rubric_a.yaml`, `_b`, `_c` (copies of `rubric.TEMPLATE.yaml`) | Categories, definitions, score anchors, fairness rules and judge instructions *are* the measurement. Nothing here authors them, and judging refuses to run while any `TODO` remains. |
 | 2 | **The ADA rubric** | `ada/rubric_ada.yaml` | Same reason: the relevance question, the clarity anchors and the per-model checklist decide what counts as adequate disclosure. |
-| 3 | **Model and cluster settings** | `configs/roles.yaml` (`hf_id`, `gpus`, `gpu_memory_gb`, `max_model_len`) and `configs/scc.yaml` (project, paths, job resources) | GPU limits differ per cluster and per account. Guessing them produces jobs that queue for hours and then die, so they are `TODO` until you run `qgpus`. The `modules:` list is the exception: `scripts/00_setup.sh` detects it from `module avail` and writes it for you. |
+| 3 | **Model and cluster settings** | `configs/roles.yaml` (`hf_id`, `gpus`, `gpu_memory_gb`, `max_model_len`) and `configs/scc.yaml` (project, paths, job resources) | GPU limits differ per cluster and per account. Guessing them produces jobs that queue for hours and then die, so they are `TODO` until you run `qgpus`. The `modules:` list and the per-job resources (`h_rt`, `pe_omp`, `gpu_c`, `gpu_memory`) are the exception: `scripts/00_setup.sh` detects the module from `module avail` and `scripts/scc_autofill.py` derives the resources from `configs/roles.yaml` (12 h and 4 cores per GPU job, `gpu_c` 8.0, memory from the largest model). Only TODO values are replaced; confirm them with `qgpus`. |
 | 4 | **Approval of the draft prompts** | `scripts/prompts_review.py` | Every authored or generated prompt starts as `draft`, and the build refuses drafts. A prompt set is an instrument; nothing gets measured with text nobody signed off on. |
 | 5 | *(optional)* **Two-turn follow-up texts** | `aie/prompt_design.yaml` → `two_turn.followups` | The follow-up wording is a design choice, not a template. |
 
@@ -181,6 +181,7 @@ scripts/
   ada_disclosure.py       snapshot | stage1 | stage2 | audit | score
   analyze.py              the report: report.md, self-contained report.html, figures, tables, samples
   scc_resources.py        qsub flags for one job, from configs/scc.yaml
+  scc_autofill.py         fills TODO job resources in configs/scc.yaml (run by 00_setup.sh)
   submit_all.sh           preflight, snapshot the inputs, submit the five jobs
   status.sh               markers, row counts, failures
 

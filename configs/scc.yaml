@@ -53,34 +53,34 @@ modules:
 jobs:
   run_A:
     name: "<study>_run_A"
-    h_rt: "TODO"
-    pe_omp: TODO
+    h_rt: "12:00:00"
+    pe_omp: 4
     gpus: 1
-    gpu_c: TODO
-    gpu_memory: TODO
+    gpu_c: 8.0
+    gpu_memory: 24G
   run_B:
     name: "<study>_run_B"
-    h_rt: "TODO"
-    pe_omp: TODO
+    h_rt: "12:00:00"
+    pe_omp: 4
     gpus: 1
-    gpu_c: TODO
-    gpu_memory: TODO
+    gpu_c: 8.0
+    gpu_memory: 24G
   run_C:
     name: "<study>_run_C"
-    h_rt: "TODO"
-    pe_omp: TODO
+    h_rt: "12:00:00"
+    pe_omp: 4
     gpus: 1
-    gpu_c: TODO
-    gpu_memory: TODO
+    gpu_c: 8.0
+    gpu_memory: 24G
   ada:
     name: "<study>_ada"
-    h_rt: "TODO"
-    pe_omp: TODO
+    h_rt: "12:00:00"
+    pe_omp: 4
     gpus: 1
-    gpu_c: TODO
-    gpu_memory: TODO
+    gpu_c: 8.0
+    gpu_memory: 24G
   analysis:
     name: "<study>_analysis"
-    h_rt: "TODO"
-    pe_omp: TODO
+    h_rt: "01:00:00"
+    pe_omp: 2
     gpus: 0

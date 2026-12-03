@@ -227,6 +227,16 @@ else
   record WARN "modules list" "$(printf '%s' "$MODULE_NAMES" | tr '\n' ' ') -- recorded but not loaded (no module command here)"
 fi
 
+# Fill the per-job resources (h_rt, pe_omp, gpu_c, gpu_memory) that are still TODO. Needs
+# python3, which the modules above have just put on PATH.
+if grep -q TODO configs/scc.yaml && command -v python3 >/dev/null 2>&1; then
+  if AF="$(python3 scripts/scc_autofill.py 2>&1)"; then
+    record PASS "job resources" "$AF (confirm with qgpus)"
+  else
+    record WARN "job resources" "autofill failed: $AF"
+  fi
+fi
+
 ENV_DIR="$(scc_value env_dir)"
 HF_HOME_CFG="$(scc_value hf_home)"
 PROJECT_CFG="$(scc_value project)"
