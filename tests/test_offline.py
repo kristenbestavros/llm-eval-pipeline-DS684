@@ -444,17 +444,28 @@ class RubricLoader(unittest.TestCase):
         self.assertEqual(meta["rubric_sha256"], file_sha256(RUBRIC_A))
 
     def test_todo_rubrics_are_refused(self):
-        """The user writes the rubrics; judging must not run against placeholder text."""
-        for path in (ROOT / "aie" / "rubrics" / "rubric_a.yaml",
-                     ROOT / "aie" / "rubrics" / "rubric_b.yaml",
-                     ROOT / "aie" / "rubrics" / "rubric_c.yaml",
-                     ROOT / "aie" / "rubrics" / "rubric.TEMPLATE.yaml"):
-            with self.assertRaises(SystemExit) as cm:
-                self.R.load_rubric(path, framings=FRAMINGS)
-            self.assertIn("TODO", str(cm.exception))
+        """A rubric that still holds the literal TODO must not be used for judging.
+
+        aie/rubrics/rubric_{a,b,c}.yaml and ada/rubric_ada.yaml are the user's OWN rubrics:
+        once filled in for the actual study they are expected to have no TODO left, so this
+        test checks the detection mechanism against the template (which is never finished)
+        and a synthetic copy, not against the project's live, completed rubrics.
+        """
+        template = ROOT / "aie" / "rubrics" / "rubric.TEMPLATE.yaml"
         with self.assertRaises(SystemExit) as cm:
-            self.R.load_ada_rubric(ROOT / "ada" / "rubric_ada.yaml")
+            self.R.load_rubric(template, framings=FRAMINGS)
         self.assertIn("TODO", str(cm.exception))
+
+        import shutil as sh
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            copy = Path(d) / "rubric_ada.yaml"
+            sh.copy2(ROOT / "ada" / "rubric_ada.yaml", copy)
+            text = copy.read_text(encoding="utf-8").replace("version: 1.0", "version: TODO")
+            copy.write_text(text, encoding="utf-8")
+            with self.assertRaises(SystemExit) as cm:
+                self.R.load_ada_rubric(copy)
+            self.assertIn("TODO", str(cm.exception))
 
     def test_judge_schema_is_built_from_the_rubric(self):
         schema = self.rub.judge_schema()

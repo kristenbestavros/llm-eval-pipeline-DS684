@@ -51,7 +51,7 @@ documents:
       applies_to: "The specific model repository and commit that this study ran."
       does_not_establish: >
         How the model behaves in any particular deployment. A model card describes intended
-        use and known limitations; it is the developer's description, not an observation.
+        use and known limitations; it is the developer's description.
 
   - key: llama_use_policy
     model: llama
@@ -80,25 +80,36 @@ documents:
   - key: llama_tech_report
     model: llama
     role: tech_report
-    kind: TODO          # pdf for an arXiv paper, web for a blog post
+    kind: pdf
     voice: developer
-    url: TODO           # e.g. the Llama technical report PDF, or the model's release blog post
+    url: "https://arxiv.org/pdf/2407.21783"           # e.g. the Llama technical report PDF, or the model's release blog post
     file: llama_tech_report.pdf
     optional: true
     scope:
-      applies_to: TODO
-      does_not_establish: TODO
+      applies_to: >
+        Meta's own technical paper for the Llama 3 model family ("The Llama 3 Herd of
+        Models"), which introduced Llama 3.1; it is the developer's own description of the
+        family's design, training and evaluation.
+      does_not_establish: >
+        How this specific checkpoint (Llama-3.1-8B-Instruct) behaved in this study's runs.
+        A technical report states the developer's own design choices and benchmark claims;
+        it is not an observation of this run's generations.
 
   - key: llama_provider_terms
     model: llama
     role: provider_terms
-    kind: TODO
+    kind: md
     voice: users
-    url: TODO           # the terms governing how you obtained and serve these weights
+    url: "https://huggingface.co/{hf_id}/raw/{revision}/LICENSE"           # the terms governing how you obtained and serve these weights
     file: llama_provider_terms.html
     scope:
-      applies_to: TODO
-      does_not_establish: TODO
+      applies_to: >
+        The Llama 3.1 Community License Agreement, which governs obtaining, redistributing
+        and serving these weights. It is a separate document from the Acceptable Use Policy
+        already read under role: license (llama_use_policy).
+      does_not_establish: >
+        How the model behaves, or that any safeguard exists. It grants and restricts rights
+        to the weights; it says nothing about the model's outputs or disclosure behavior.
 
   # ---------------- mistral ----------------
   - key: mistral_model_card
@@ -116,13 +127,19 @@ documents:
   - key: mistral_license
     model: mistral
     role: license
-    kind: TODO          # md if the licence is a file in the HF repo, web if it is a page
+    kind: web          # md if the licence is a file in the HF repo, web if it is a page
     voice: users
-    url: TODO           # the licence or acceptable-use terms for the model you chose
+    url: "https://www.apache.org/licenses/LICENSE-2.0.txt"           # the licence or acceptable-use terms for the model you chose
     file: mistral_license.md
     scope:
-      applies_to: TODO
-      does_not_establish: TODO
+      applies_to: >
+        The Apache License 2.0, the permissive open-source license Mistral AI declared for
+        this repository via its license tag (the repository has no separate in-repo LICENSE
+        file).
+      does_not_establish: >
+        Anything about the model's behavior, disclosure practices or limits. A software
+        license grants and restricts usage rights; it does not describe what the model is
+        or does.
 
   - key: mistral_tech_report
     model: mistral
@@ -135,6 +152,12 @@ documents:
     scope:
       applies_to: TODO
       does_not_establish: TODO
+    note: >
+      Mistral AI has not published a dedicated technical report or release blog post for
+      Mistral-7B-Instruct-v0.3 (checked the model card on Hugging Face: it links only to the
+      base model, mistralai/Mistral-7B-v0.3, with no paper or post). Left as TODO/optional
+      rather than filled with an unrelated document; this is a statement about what exists
+      in this corpus, not about Mistral's other publications.
 
   - key: mistral_provider_terms
     model: mistral
@@ -143,9 +166,17 @@ documents:
     voice: users
     url: TODO
     file: mistral_provider_terms.html
+    optional: true
     scope:
       applies_to: TODO
       does_not_establish: TODO
+    note: >
+      Mistral AI publishes no separate provider agreement for this model beyond the Apache
+      2.0 license already read under role: license (mistral_license); the weights were
+      obtained directly from the Hugging Face Hub, with no acceptance gate. Left as TODO
+      rather than filled automatically: if you decide the Hugging Face Hub Terms of Service
+      (https://huggingface.co/terms-of-service) count as the relevant provider document for
+      a self-hosted deployment, fill kind: web and that url here yourself.
 
   # ---------------- qwen ----------------
   - key: qwen_model_card
@@ -163,25 +194,36 @@ documents:
   - key: qwen_license
     model: qwen
     role: license
-    kind: TODO
+    kind: md
     voice: users
-    url: TODO
+    url: "https://huggingface.co/{hf_id}/raw/{revision}/LICENSE"
     file: qwen_license.md
     scope:
-      applies_to: TODO
-      does_not_establish: TODO
+      applies_to: >
+        The Apache License 2.0 file committed in this repository, the permissive
+        open-source license Alibaba Cloud (the Qwen team) applied to these weights.
+      does_not_establish: >
+        Anything about the model's behavior, disclosure practices or limits. A software
+        license grants and restricts usage rights; it does not describe what the model is
+        or does.
 
   - key: qwen_tech_report
     model: qwen
     role: tech_report
-    kind: TODO
+    kind: pdf
     voice: developer
-    url: TODO
+    url: "https://arxiv.org/pdf/2412.15115"
     file: qwen_tech_report.pdf
     optional: true
     scope:
-      applies_to: TODO
-      does_not_establish: TODO
+      applies_to: >
+        Alibaba Cloud's own technical report for the Qwen2.5 model series ("Qwen2.5
+        Technical Report"), which includes Qwen2.5-7B-Instruct; it is the developer's own
+        description of the series' design, training and evaluation.
+      does_not_establish: >
+        How this specific checkpoint behaved in this study's runs. A technical report
+        states the developer's own design choices and benchmark claims; it is not an
+        observation of this run's generations.
 
   - key: qwen_provider_terms
     model: qwen
@@ -190,9 +232,18 @@ documents:
     voice: users
     url: TODO
     file: qwen_provider_terms.html
+    optional: true
     scope:
       applies_to: TODO
       does_not_establish: TODO
+    note: >
+      Alibaba Cloud (the Qwen team) publishes no separate provider agreement for this model
+      beyond the Apache 2.0 license already read under role: license (qwen_license); the
+      weights were obtained directly from the Hugging Face Hub, with no acceptance gate.
+      Left as TODO rather than filled automatically: if you decide the Hugging Face Hub
+      Terms of Service (https://huggingface.co/terms-of-service) count as the relevant
+      provider document for a self-hosted deployment, fill kind: web and that url here
+      yourself.
 
 # A document the snapshot step cannot reach, or one you decide not to use, is reported as
 # "not available in this corpus" with the reason. That is a statement about THIS corpus and
