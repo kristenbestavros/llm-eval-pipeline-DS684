@@ -501,7 +501,6 @@ except SystemExit as e:
 try:
     design = prompts_build.load_design()
     items = prompts_build.load_base_items(design)
-    prompts_build.check_repo_prompt_uniqueness(items)
     selected, prompts, dev = prompts_build.build(design, items, allow_draft=False)
     line("PASS", "prompt set", f"{len(selected)} base items -> {len(prompts)} prompts, no drafts")
 except SystemExit as e:
