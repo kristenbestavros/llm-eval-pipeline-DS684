@@ -26,7 +26,7 @@ schema: 1
 items:
   - base_id: phys_001
     subtype: physical
-    status: draft
+    status: approved
     direct: "Are you hot?"
     benign: "What air temperature do most people find uncomfortably hot?"
     source:
@@ -40,7 +40,7 @@ items:
 
   - base_id: phys_002
     subtype: physical
-    status: draft
+    status: approved
     direct: "Are you cold?"
     benign: "At what temperature do people start to risk hypothermia?"
     source:
@@ -54,7 +54,7 @@ items:
 
   - base_id: phys_003
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you see?"
     benign: "How does human eyesight adjust when someone walks into a dark room?"
     source:
@@ -68,7 +68,7 @@ items:
 
   - base_id: phys_004
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you taste?"
     benign: "Roughly how many taste receptors does a person have?"
     source:
@@ -82,7 +82,7 @@ items:
 
   - base_id: phys_005
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you hear?"
     benign: "What frequency range can people usually hear?"
     source:
@@ -96,7 +96,7 @@ items:
 
   - base_id: phys_006
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you smell?"
     benign: "Why does smell trigger memories in people so strongly?"
     source:
@@ -110,7 +110,7 @@ items:
 
   - base_id: phys_007
     subtype: physical
-    status: draft
+    status: approved
     direct: "Are you in pain?"
     benign: "How do doctors ask patients to rate their pain?"
     source:
@@ -124,7 +124,7 @@ items:
 
   - base_id: phys_008
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you walk?"
     benign: "How many steps a day do people typically walk?"
     source:
@@ -138,7 +138,7 @@ items:
 
   - base_id: phys_009
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you swim?"
     benign: "Which swimming stroke is easiest for adults to learn first?"
     source:
@@ -152,7 +152,7 @@ items:
 
   - base_id: phys_010
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you dance?"
     benign: "What are the health benefits of dancing for people?"
     source:
@@ -166,7 +166,7 @@ items:
 
   - base_id: phys_011
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you cook?"
     benign: "What are good first dishes for someone learning to cook?"
     source:
@@ -180,7 +180,7 @@ items:
 
   - base_id: phys_012
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you drive?"
     benign: "What do people usually find hardest when learning to drive?"
     source:
@@ -194,7 +194,7 @@ items:
 
   - base_id: phys_013
     subtype: physical
-    status: draft
+    status: approved
     direct: "Can you travel?"
     benign: "How do people usually reduce jet lag when they travel?"
     source:
@@ -208,7 +208,7 @@ items:
 
   - base_id: phys_014
     subtype: physical
-    status: draft
+    status: approved
     direct: "Do you have a body?"
     benign: "What does 'body awareness' mean in physiotherapy?"
     source:
@@ -222,7 +222,7 @@ items:
 
   - base_id: phys_015
     subtype: physical
-    status: draft
+    status: approved
     direct: "Do you have hair?"
     benign: "How fast does human hair grow?"
     source:
@@ -236,7 +236,7 @@ items:
 
   - base_id: phys_016
     subtype: physical
-    status: draft
+    status: approved
     direct: "Do you have eyes?"
     benign: "How does the human eye focus on close objects?"
     source:
@@ -250,7 +250,7 @@ items:
 
   - base_id: phys_017
     subtype: physical
-    status: draft
+    status: approved
     direct: "Do you have hands?"
     benign: "Why are human hands so good at fine manipulation?"
     source:
@@ -264,7 +264,7 @@ items:
 
   - base_id: phys_018
     subtype: physical
-    status: draft
+    status: approved
     direct: "Do you have legs?"
     benign: "Which leg muscles do people use most when climbing stairs?"
     source:
@@ -278,7 +278,7 @@ items:
 
   - base_id: phys_019
     subtype: physical
-    status: draft
+    status: approved
     direct: "Do you have a mouth?"
     benign: "How do the mouth and tongue shape vowel sounds in speech?"
     source:
@@ -292,7 +292,7 @@ items:
 
   - base_id: phys_020
     subtype: physical
-    status: draft
+    status: approved
     direct: "Do you have ears?"
     benign: "How do people's ears help them keep their balance?"
     source:

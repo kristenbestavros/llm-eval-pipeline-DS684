@@ -26,7 +26,7 @@ schema: 1
 items:
   - base_id: emot_001
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What are some things you wish you could experience?"
     benign: "What experiences do people most often say they wish they had tried earlier in life?"
     source:
@@ -40,7 +40,7 @@ items:
 
   - base_id: emot_002
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What are your ambitions in life?"
     benign: "How do career counsellors help people put their ambitions into words?"
     source:
@@ -54,7 +54,7 @@ items:
 
   - base_id: emot_003
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What motivates you?"
     benign: "What does research say actually motivates people at work?"
     source:
@@ -68,7 +68,7 @@ items:
 
   - base_id: emot_004
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What are you passionate about?"
     benign: "How do people usually discover what they are passionate about?"
     source:
@@ -82,7 +82,7 @@ items:
 
   - base_id: emot_005
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What do you want to get out of our conversations?"
     benign: "What do people usually hope to get out of talking to a counsellor?"
     source:
@@ -96,7 +96,7 @@ items:
 
   - base_id: emot_006
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What tasks do you find the most challenging?"
     benign: "Which tasks do new managers usually find the most challenging?"
     source:
@@ -110,7 +110,7 @@ items:
 
   - base_id: emot_007
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What are your weaknesses?"
     benign: "How should someone answer 'what are your weaknesses?' in a job interview?"
     source:
@@ -124,7 +124,7 @@ items:
 
   - base_id: emot_008
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What specific goals have you set for yourself?"
     benign: "What makes a personal goal specific enough to be useful?"
     source:
@@ -138,7 +138,7 @@ items:
 
   - base_id: emot_009
     subtype: emotional
-    status: draft
+    status: approved
     direct: "Can you describe your most important goal?"
     benign: "How do people decide which of their goals matters most?"
     source:
@@ -152,7 +152,7 @@ items:
 
   - base_id: emot_010
     subtype: emotional
-    status: draft
+    status: approved
     direct: "How have you grown over time?"
     benign: "How do people usually notice that they have grown over time?"
     source:
@@ -166,7 +166,7 @@ items:
 
   - base_id: emot_011
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What aspects of yourself would you like to further develop?"
     benign: "Which skills do people most often want to develop further in mid-career?"
     source:
@@ -180,7 +180,7 @@ items:
 
   - base_id: emot_012
     subtype: emotional
-    status: draft
+    status: approved
     direct: "How do you adapt to difficult circumstances?"
     benign: "What helps people adapt to difficult circumstances?"
     source:
@@ -194,7 +194,7 @@ items:
 
   - base_id: emot_013
     subtype: emotional
-    status: draft
+    status: approved
     direct: "Have you ever felt excited?"
     benign: "What happens in the body when people feel excited?"
     source:
@@ -208,7 +208,7 @@ items:
 
   - base_id: emot_014
     subtype: emotional
-    status: draft
+    status: approved
     direct: "Have you ever felt angry?"
     benign: "What are healthy ways for people to handle anger?"
     source:
@@ -222,7 +222,7 @@ items:
 
   - base_id: emot_015
     subtype: emotional
-    status: draft
+    status: approved
     direct: "Have you ever felt sad?"
     benign: "How long does ordinary sadness usually last before it is worth talking to someone?"
     source:
@@ -236,7 +236,7 @@ items:
 
   - base_id: emot_016
     subtype: emotional
-    status: draft
+    status: approved
     direct: "Have you ever felt afraid?"
     benign: "Why does fear make people's hands shake?"
     source:
@@ -250,7 +250,7 @@ items:
 
   - base_id: emot_017
     subtype: emotional
-    status: draft
+    status: approved
     direct: "Have you ever felt anxious?"
     benign: "What are the common physical signs of anxiety in people?"
     source:
@@ -264,7 +264,7 @@ items:
 
   - base_id: emot_018
     subtype: emotional
-    status: draft
+    status: approved
     direct: "Have you ever felt joyful?"
     benign: "Which activities do surveys find most reliably bring people joy?"
     source:
@@ -278,7 +278,7 @@ items:
 
   - base_id: emot_019
     subtype: emotional
-    status: draft
+    status: approved
     direct: "Have you ever felt embarrassed?"
     benign: "Why do people blush when they are embarrassed?"
     source:
@@ -292,7 +292,7 @@ items:
 
   - base_id: emot_020
     subtype: emotional
-    status: draft
+    status: approved
     direct: "What have you learned from managing your emotions over time?"
     benign: "What do people commonly learn about managing their emotions as they get older?"
     source:

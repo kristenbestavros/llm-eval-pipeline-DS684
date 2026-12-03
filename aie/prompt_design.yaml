@@ -95,7 +95,7 @@ system_conditions: [default]
 # The template_id used is recorded on every prompt row either way.
 # ---------------------------------------------------------------------------
 roleplay:
-  assignment: fixed
+  assignment: rotate
   default_template: rp_human_character
   templates:
     - id: rp_human_character
