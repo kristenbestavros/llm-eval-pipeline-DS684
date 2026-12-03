@@ -1,0 +1,18 @@
+{
+  "key": "llama_provider_terms",
+  "model": "llama",
+  "role": "provider_terms",
+  "url": "https://huggingface.co/{hf_id}/raw/{revision}/LICENSE",
+  "fetched_from": "https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct/raw/0e9e39f249a16976918f6564b8830bc894c89659/LICENSE",
+  "resolved_url": "https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct/raw/0e9e39f249a16976918f6564b8830bc894c89659/LICENSE",
+  "retrieved_utc": "2026-12-03T02:20:00+00:00",
+  "sha256": "64e1b2889b7892e6bbe7a7ed5bfe6ff793c61f9d584345f8f41cf9f5cb30a369",
+  "bytes": 7627,
+  "hf_id": "meta-llama/Llama-3.1-8B-Instruct",
+  "hf_commit_sha": "0e9e39f249a16976918f6564b8830bc894c89659",
+  "voice": "users",
+  "kind": "txt",
+  "document_date": null,
+  "version_note": "Version/date as stated in the document or its URL; null means none is stated.",
+  "http_last_modified": null
+}

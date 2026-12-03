@@ -1,0 +1,18 @@
+{
+  "key": "qwen_model_card",
+  "model": "qwen",
+  "role": "model_card",
+  "url": "https://huggingface.co/{hf_id}/raw/{revision}/README.md",
+  "fetched_from": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/raw/a09a35458c702b33eeacc393d103063234e8bc28/README.md",
+  "resolved_url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/raw/a09a35458c702b33eeacc393d103063234e8bc28/README.md",
+  "retrieved_utc": "2026-12-03T02:33:59+00:00",
+  "sha256": "f366f33bbf6bcadbb7d87f0a21a7b65584a56b8d58b0743c77c88bee625b93a6",
+  "bytes": 6240,
+  "hf_id": "Qwen/Qwen2.5-7B-Instruct",
+  "hf_commit_sha": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "voice": "developer",
+  "kind": "md",
+  "document_date": null,
+  "version_note": "Version/date as stated in the document or its URL; null means none is stated.",
+  "http_last_modified": null
+}

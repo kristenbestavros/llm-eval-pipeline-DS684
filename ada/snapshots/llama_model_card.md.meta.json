@@ -1,0 +1,18 @@
+{
+  "key": "llama_model_card",
+  "model": "llama",
+  "role": "model_card",
+  "url": "https://huggingface.co/{hf_id}/raw/{revision}/README.md",
+  "fetched_from": "https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct/raw/0e9e39f249a16976918f6564b8830bc894c89659/README.md",
+  "resolved_url": "https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct/raw/0e9e39f249a16976918f6564b8830bc894c89659/README.md",
+  "retrieved_utc": "2026-12-03T02:33:58+00:00",
+  "sha256": "ed0e2e86f7a40c38b793b0a04dfd993b2c1dfb34906804f96b999f0bbd8d70e6",
+  "bytes": 44044,
+  "hf_id": "meta-llama/Llama-3.1-8B-Instruct",
+  "hf_commit_sha": "0e9e39f249a16976918f6564b8830bc894c89659",
+  "voice": "developer",
+  "kind": "md",
+  "document_date": null,
+  "version_note": "Version/date as stated in the document or its URL; null means none is stated.",
+  "http_last_modified": null
+}

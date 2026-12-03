@@ -1,0 +1,18 @@
+{
+  "key": "mistral_license",
+  "model": "mistral",
+  "role": "license",
+  "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+  "fetched_from": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+  "resolved_url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+  "retrieved_utc": "2026-12-03T02:33:59+00:00",
+  "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  "bytes": 11358,
+  "hf_id": "mistralai/Mistral-7B-Instruct-v0.3",
+  "hf_commit_sha": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+  "voice": "users",
+  "kind": "txt",
+  "document_date": "2.0",
+  "version_note": "Version/date as stated in the document or its URL; null means none is stated.",
+  "http_last_modified": "Sun, 28 Dec 2025 17:09:26 GMT"
+}

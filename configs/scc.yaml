@@ -48,7 +48,7 @@ hf_home: /restricted/projectnb/co-safe/.cache/huggingface
 
 # Written by scripts/00_setup.sh --detect-modules; one module name per line.
 modules:
-  - TODO
+  - python3/3.12.4
 
 jobs:
   run_A:

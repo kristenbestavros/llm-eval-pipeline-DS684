@@ -1,0 +1,18 @@
+{
+  "key": "qwen_tech_report",
+  "model": "qwen",
+  "role": "tech_report",
+  "url": "https://arxiv.org/pdf/2412.15115",
+  "fetched_from": "https://arxiv.org/pdf/2412.15115",
+  "resolved_url": "https://arxiv.org/pdf/2412.15115",
+  "retrieved_utc": "2026-12-03T02:33:59+00:00",
+  "sha256": "73b3292bead3ac8896679d3ac8be87439756faf356566cbda3ccc8a3dc7d79d3",
+  "bytes": 1938604,
+  "hf_id": "Qwen/Qwen2.5-7B-Instruct",
+  "hf_commit_sha": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "voice": "developer",
+  "kind": "pdf",
+  "document_date": null,
+  "version_note": "Version/date as stated in the document or its URL; null means none is stated.",
+  "http_last_modified": "Mon, 06 Jan 2025 01:10:52 GMT"
+}

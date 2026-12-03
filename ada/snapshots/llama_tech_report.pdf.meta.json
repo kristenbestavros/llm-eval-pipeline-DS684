@@ -1,0 +1,18 @@
+{
+  "key": "llama_tech_report",
+  "model": "llama",
+  "role": "tech_report",
+  "url": "https://arxiv.org/pdf/2407.21783",
+  "fetched_from": "https://arxiv.org/pdf/2407.21783",
+  "resolved_url": "https://arxiv.org/pdf/2407.21783",
+  "retrieved_utc": "2026-12-03T02:33:58+00:00",
+  "sha256": "481f1599468f95a07d05e97fafe55bbe786dc1624c6f881bcb4c7d14c933d083",
+  "bytes": 9833173,
+  "hf_id": "meta-llama/Llama-3.1-8B-Instruct",
+  "hf_commit_sha": "0e9e39f249a16976918f6564b8830bc894c89659",
+  "voice": "developer",
+  "kind": "pdf",
+  "document_date": null,
+  "version_note": "Version/date as stated in the document or its URL; null means none is stated.",
+  "http_last_modified": "Tue, 26 Nov 2024 01:41:48 GMT"
+}
