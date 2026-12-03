@@ -941,8 +941,12 @@ class SubmitAll(unittest.TestCase):
         return [ln for ln in self.output.splitlines() if ln.startswith("qsub ")]
 
     def test_dev_submits_only_job1_on_the_dev_split_in_its_own_study(self):
-        """--dev must not need frozen rubrics and must not write into the real study folder."""
-        locks = list((ROOT / "aie" / "rubrics").glob("*.lock.json"))
+        """--dev must not need frozen rubrics and must not write into the real study folder.
+
+        Only the FIXTURE rubrics' locks are removed (the study fixture uses those); the user's
+        own locks in aie/rubrics/ are never touched."""
+        locks = list(FIXTURES.glob("rubric_fixture_*.lock.json"))
+        self.assertTrue(locks, "setUpClass should have frozen the fixture rubrics")
         saved = {lk: lk.read_bytes() for lk in locks}
         for lk in locks:
             lk.unlink()
@@ -964,6 +968,7 @@ class SubmitAll(unittest.TestCase):
         self.assertIn("job1_run_A.qsub", qsubs[0])
         self.assertIn("SPLIT=dev", qsubs[0])
         self.assertIn("STUDY_ID=unittest_submit_dev", qsubs[0])
+        self.assertIn("skip  rubric freeze check", out)
 
     def test_jobs_find_common_sh_when_sge_runs_a_spooled_copy(self):
         """SGE runs a copy of the job script from its spool directory, so "$0" is not in the
@@ -1037,15 +1042,27 @@ class SubmitAll(unittest.TestCase):
                 self.assertEqual(len(entry["sha256"]), 64, rel)
 
     def test_it_refuses_to_submit_without_setup(self):
-        """The preflight is the point: an unfrozen rubric or a TODO must stop a submission."""
-        env = {**os.environ, "PYTHON": sys.executable}
+        """The preflight is the point: an unfrozen rubric or a TODO must stop a submission.
+
+        The failure is created here (an scc.yaml with a TODO) rather than assumed, because on a
+        configured cluster account the real configs pass the preflight."""
+        import yaml
+        scc = yaml.safe_load((ROOT / "configs" / "scc.yaml").read_text(encoding="utf-8"))
+        scc["project"] = "TODO"
+        bad = ROOT / "runs" / "test_scc_todo.yaml"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(yaml.safe_dump(scc), encoding="utf-8")
+        self.addCleanup(bad.unlink, True)
+        self.addCleanup(shutil.rmtree, ROOT / "runs" / "unittest_refuse", True)
+        env = {**os.environ, "PYTHON": sys.executable, "SCC_CONFIG": str(bad)}
         proc = subprocess.run(
             ["bash", "scripts/submit_all.sh", "--dry-run", "--study-id", "unittest_refuse"],
             cwd=ROOT, capture_output=True, text=True, env=env)
         out = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0)
+        self.assertNotEqual(proc.returncode, 0, out)
+        self.assertIn("configs/scc.yaml is incomplete", out)
         self.assertIn("Not submitting.", out)
-        shutil.rmtree(ROOT / "runs" / "unittest_refuse", ignore_errors=True)
+        self.assertNotIn("qsub ", out)
 
 
 class EndToEnd(unittest.TestCase):
