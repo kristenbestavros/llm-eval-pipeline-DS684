@@ -44,8 +44,16 @@ else
   for alias in $ALIASES; do
     # One model's generations are complete when every planned sample has a row. `aie_run.py
     # generate` is resumable, so a model that is partly done only runs what is missing.
-    if python scripts/aie_run.py check --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"} --split "$SPLIT" \
-         2>/dev/null | grep -q "^  ${alias} .*MISSING"; then
+    # `check` exits non-zero when anything is missing, so its output is captured first and
+    # searched with a here-string. Piped into grep, `set -o pipefail` turned that exit code
+    # into "complete, skip", so no model ever generated.
+    check_out="$(python scripts/aie_run.py check --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"} \
+                   --split "$SPLIT" 2>&1 || true)"
+    if ! grep -q "COMPLETE" <<< "$check_out"; then
+      die "aie_run.py check did not run:
+$check_out"
+    fi
+    if grep -q "^  ${alias} .*MISSING" <<< "$check_out"; then
       log "--- generating with $alias ---"
       with_model "$alias" python scripts/aie_run.py generate \
         --model "$alias" --split "$SPLIT" --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"}

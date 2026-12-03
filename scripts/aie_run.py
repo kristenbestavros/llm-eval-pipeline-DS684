@@ -423,7 +423,7 @@ def judge_one(rub, g, spec, schema, jcfg, framing_defs, args, models, frozen):
         "generation_status": g["generation_status"],
         "rubric_frozen": frozen,
         "allow_unfrozen_used": bool(args.allow_unfrozen),
-        **rub.meta(),
+        **rub.meta(), "judge_system_sha256": rubric_mod.JUDGE_SYSTEM_SHA256,
         "judge_status": "not_judged", "judge_detail": "", "category": None, "score": None,
         "evidence_quote": "", "explanation": "", "outcome": None,
         "judge_raw_output": "", "judge_meta": {}, "created_utc": now(),

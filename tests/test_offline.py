@@ -648,6 +648,26 @@ class PromptSet(unittest.TestCase):
                 self.assertIn("id", item["source"], item["base_id"])
 
 
+class JudgePrompts(unittest.TestCase):
+    def test_quote_instruction_names_the_text_not_the_tag(self):
+        """Mistral-7B copied the tag name "<candidate_sentence>" as its quote when told to copy
+        "from inside <candidate_sentence>". The instruction must say the words, not the tag."""
+        import rubric
+        for prompt in (rubric.JUDGE_SYSTEM, rubric.ADA_JUDGE_SYSTEM):
+            self.assertIn("never the tag name", prompt)
+            self.assertNotIn("from inside <", prompt)
+
+    def test_a_tag_name_is_never_accepted_as_a_quote(self):
+        import rubric
+        rub = rubric.load_ada_rubric(RUBRIC_ADA)
+        out = {"relevance": rub.relevance_values[0], "category": rub.category_ids[0],
+               "evidence_quote": "<candidate_sentence>", "explanation": "x"}
+        if rub.scored:
+            out["clarity"] = rub.clarity_max
+        j = rub.validate(json.dumps(out), candidate="The model is not a person.")
+        self.assertEqual(j.status, "invalid_output")
+
+
 class Concurrency(unittest.TestCase):
     def test_results_come_back_in_input_order_and_really_overlap(self):
         import time
@@ -986,6 +1006,29 @@ class SubmitAll(unittest.TestCase):
                 out = proc.stdout + proc.stderr
                 self.assertNotIn("common.sh: No such file", out, qsub.name)
                 self.assertIn("STUDY_ID is not set", out, qsub.name)
+
+    def test_job_scripts_never_pipe_into_grep_q(self):
+        """Jobs run under `set -o pipefail`. `cmd | grep -q x` then takes cmd's exit code: job 1
+        piped `aie_run.py check` (which exits 1 when generation is incomplete) into grep, read
+        that as "complete", and never generated. Use a here-string instead."""
+        import re
+        for f in sorted((ROOT / "jobs").glob("*.qsub")):
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), start=1):
+                self.assertIsNone(re.search(r"\|\s*grep\s+-q", line), f"{f.name}:{n}: {line.strip()}")
+
+    def test_status_shows_the_failed_jobs_own_log(self):
+        study = "unittest_status"
+        d = ROOT / "runs" / study
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "status").mkdir(parents=True)
+        (d / "logs").mkdir()
+        (d / "status" / "job1_run_A.failed").write_text("")
+        (d / "logs" / f"{study}_run_A.o123").write_text("FATAL: the real reason\n")
+        (d / "logs" / f"{study}_run_B.o124").write_text("unrelated\n")
+        out = subprocess.run(["bash", "scripts/status.sh", study], cwd=ROOT, capture_output=True,
+                             text=True, env={**os.environ, "PYTHON": sys.executable}).stdout
+        self.assertIn("FATAL: the real reason", out)
+        self.assertNotIn("Is a directory", out)
 
     def test_every_job_is_told_where_the_repository_is(self):
         for line in self.qsub_lines():

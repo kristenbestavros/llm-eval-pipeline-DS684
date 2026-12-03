@@ -666,10 +666,10 @@ def judge_one(rub, d, item, text, mode, spec, schema, models, args):
         "stage1_category": item.get("stage1_category"), "stage1_topics": item.get("topics"),
         "same_family": judge_model.get("family") == d.get("family"),
         "self_developer": judge_model.get("developer") == d.get("developer"),
-        **rub.meta(),
+        **rub.meta(), "judge_system_sha256": rubric_mod.ADA_JUDGE_SYSTEM_SHA256,
         "judge_status": "not_judged", "judge_detail": "", "relevance": None, "category": None,
         "clarity": None, "evidence_quote": "", "explanation": "",
-        "judge_raw_output": "", "created_utc": now(),
+        "judge_raw_output": "", "judge_meta": {}, "created_utc": now(),
     }
     scope = d.get("scope") or {}
     prompt = rub.judge_prompt(
@@ -684,6 +684,7 @@ def judge_one(rub, d, item, text, mode, spec, schema, models, args):
                   temperature=0.0, top_p=1.0, max_tokens=512, json_schema=schema,
                   vllm_base_url=args.vllm_base_url)
     row["judge_raw_output"] = result.text
+    row["judge_meta"] = result.meta     # structured-output mode, vLLM version, finish reason
     if result.status not in ("ok", "truncated"):
         row.update(judge_status=result.status, judge_detail=result.detail)
         return row

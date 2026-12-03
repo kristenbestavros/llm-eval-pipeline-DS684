@@ -67,7 +67,11 @@ if [ ${#failed[@]} -gt 0 ]; then
   for f in "${failed[@]}"; do
     name="$(basename "$f" .failed)"
     echo "  $name"
-    log=$(ls -t "$DIR"/logs/*"$name"* 2>/dev/null | head -1)
+    # markers are named job1_run_A; the queue's log files are <study>_run_A.o<jobid>
+    key="${name#job[0-9]_}"
+    logs_for=("$DIR"/logs/*_"$key".o*)
+    log=""
+    [ ${#logs_for[@]} -gt 0 ] && log=$(ls -t "${logs_for[@]}" | head -1)
     [ -n "$log" ] && echo "    last lines of $log:" && tail -5 "$log" | sed 's/^/      /'
   done
   echo
