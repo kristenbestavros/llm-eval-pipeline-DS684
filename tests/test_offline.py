@@ -1041,6 +1041,31 @@ class SubmitAll(unittest.TestCase):
     def qsub_lines(self):
         return [ln for ln in self.output.splitlines() if ln.startswith("qsub ")]
 
+    def test_dev_submits_only_job1_on_the_dev_split_in_its_own_study(self):
+        """--dev must not need frozen rubrics and must not write into the real study folder."""
+        locks = list((ROOT / "aie" / "rubrics").glob("*.lock.json"))
+        saved = {lk: lk.read_bytes() for lk in locks}
+        for lk in locks:
+            lk.unlink()
+        try:
+            env = {**os.environ, "PYTHON": sys.executable, "SCC_CONFIG": str(self.scc_path)}
+            proc = subprocess.run(
+                ["bash", "scripts/submit_all.sh", "--dev", "--dry-run", "--study-id", "unittest_submit",
+                 "--study-config", str(STUDY_FIXTURE.relative_to(ROOT)),
+                 "--roles-config", str(ROLES_FIXTURE.relative_to(ROOT))],
+                cwd=ROOT, capture_output=True, text=True, env=env)
+        finally:
+            for lk, data in saved.items():
+                lk.write_bytes(data)
+            shutil.rmtree(ROOT / "runs" / "unittest_submit_dev", ignore_errors=True)
+        out = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, out)
+        qsubs = [ln for ln in out.splitlines() if ln.startswith("qsub ")]
+        self.assertEqual(len(qsubs), 1, out)
+        self.assertIn("job1_run_A.qsub", qsubs[0])
+        self.assertIn("SPLIT=dev", qsubs[0])
+        self.assertIn("STUDY_ID=unittest_submit_dev", qsubs[0])
+
     def test_preflight_passed_and_nothing_was_submitted(self):
         self.assertEqual(self.proc.returncode, 0, self.output)
         self.assertIn("--dry-run: nothing was submitted.", self.output)

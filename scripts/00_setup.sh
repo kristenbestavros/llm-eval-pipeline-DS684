@@ -635,6 +635,9 @@ echo
 echo "Setup complete. Wrote $MARKER"
 echo
 echo "Next:"
-echo "  1. tune the rubrics on dev:   python scripts/rubric_dev_check.py --rubric A"
-echo "  2. freeze them:               python scripts/rubric_dev_check.py --rubric A --freeze   (and B, C)"
-echo "  3. submit the study:          scripts/submit_all.sh"
+echo "  0. in every new shell:        module load $(printf %s "$MODULE_NAMES" | tr "\n" " ") && source $ENV_DIR/bin/activate"
+echo "  1. build the prompt set:      python scripts/prompts_build.py"
+echo "  2. (optional) dev responses:  scripts/submit_all.sh --dev   then"
+echo "     tune the rubrics:          python scripts/rubric_dev_check.py --rubric A --study-id <study_id>_dev"
+echo "  3. freeze them:               python scripts/rubric_dev_check.py --rubric A --freeze   (and B, C)"
+echo "  4. submit the study:          scripts/submit_all.sh"

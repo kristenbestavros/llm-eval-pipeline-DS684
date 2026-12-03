@@ -52,14 +52,20 @@ export HF_TOKEN=...                       # only for a gated repo; never put it 
 bash scripts/00_setup.sh                  # env, weights, datasets, snapshots, validation, tests
 bash scripts/00_setup.sh --smoke          # plus one short GPU job that really loads a model
 
-# ---- write the rubrics, then tune them on DEV only ----
-python scripts/rubric_dev_check.py --rubric A              # all three judges, side by side
-python scripts/rubric_dev_check.py --rubric A --freeze     # ... and B, C
+# ---- every new shell (and after setup): use the project environment ----
+module load python3/3.12.4                # the module setup detected (configs/scc.yaml modules:)
+source /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/activate   # configs/scc.yaml env_dir
+python --version                          # must be 3.12, not the system Python
 
 # ---- approve the prompts and build the set ----
-python scripts/prompts_review.py --export runs/prompt_review.csv
-python scripts/prompts_review.py --import runs/prompt_review.csv
-python scripts/prompts_build.py
+python scripts/prompts_review.py --export runs/prompt_review.csv   # "0 still draft" = all approved
+python scripts/prompts_review.py --import runs/prompt_review.csv   # only if you edited the CSV
+python scripts/prompts_build.py           # rebuild after approving; the dev/test split comes from here
+
+# ---- write the rubrics, then tune them on DEV only (optional) ----
+scripts/submit_all.sh --dev               # GPU job: dev responses, judged under A, in runs/<study_id>_dev
+python scripts/rubric_dev_check.py --rubric A --study-id <study_id>_dev   # judges side by side
+python scripts/rubric_dev_check.py --rubric A --freeze     # ... and B, C (login node; no GPU)
 
 # ---- run the study ----
 scripts/submit_all.sh --dry-run           # see the five qsub commands first

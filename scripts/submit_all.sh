@@ -5,12 +5,18 @@
 #   scripts/submit_all.sh                      # submit, using configs/study.yaml's study_id
 #   scripts/submit_all.sh --study-id my_run    # a different study id (its own runs/ folder)
 #   scripts/submit_all.sh --dry-run            # print the qsub commands and submit nothing
+#   scripts/submit_all.sh --dev                # job1 only, on the DEV split, for rubric tuning
 #
 #   job1 run_A  generate (all targets) + judge under rubric A
 #   job2 run_B  judge under rubric B      ) both held on job1, because they need its
 #   job3 run_C  judge under rubric C      ) generations
 #   job4 ada    documentary stage         ) no dependency: it reads documents, not models
 #   job5 analysis  the report             ) held on all four
+#
+# --dev generates dev responses and judges them under rubric A, so that
+# scripts/rubric_dev_check.py has something to show before the rubrics are frozen. It writes
+# to its own study folder (runs/<study_id>_dev) so dev rows never mix with the real run, and
+# it does not require frozen rubrics (judging dev with an unfrozen rubric is allowed).
 #
 # Before submitting, this script checks that setup has run, that the three rubrics are
 # frozen, and that configs/scc.yaml has no TODO left. It then copies the exact inputs
@@ -23,6 +29,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 DRY_RUN=0
+DEV=0
 STUDY_ID=""
 SPLIT=""
 STUDY_CONFIG="configs/study.yaml"
@@ -30,17 +37,22 @@ ROLES_CONFIG="configs/roles.yaml"
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1; shift ;;
+    --dev) DEV=1; shift ;;
     --study-id) STUDY_ID="$2"; shift 2 ;;
     --split) SPLIT="$2"; shift 2 ;;
     --study-config) STUDY_CONFIG="$2"; shift 2 ;;
     --roles-config) ROLES_CONFIG="$2"; shift 2 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
 PY="${PYTHON:-python3}"
 [ -n "$STUDY_ID" ] || STUDY_ID="$("$PY" -c "import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))['study_id'])" "$STUDY_CONFIG")"
+if [ "$DEV" -eq 1 ]; then
+  SPLIT=dev
+  case "$STUDY_ID" in *_dev) ;; *) STUDY_ID="${STUDY_ID}_dev" ;; esac
+fi
 STUDY_DIR="runs/$STUDY_ID"
 
 say()  { printf '%s\n' "$*"; }
@@ -62,8 +74,10 @@ else
 fi
 
 # 2. the three rubrics must be frozen (a test-split run may not use rubric text that could
-#    still change under it)
-if ! "$PY" - "$STUDY_CONFIG" <<'PYCODE'
+#    still change under it). Skipped for --dev, which only judges the dev split.
+if [ "$DEV" -eq 1 ]; then
+  say "skip  rubric freeze check (--dev: dev split only)"
+elif ! "$PY" - "$STUDY_CONFIG" <<'PYCODE'
 import sys, pathlib
 sys.path[:0] = ["scripts", "src"]
 import rubric as R
@@ -184,6 +198,20 @@ submit() {
 
 # shellcheck disable=SC2046,SC2086
 J1=$(submit $(RES run_A)    $VARS jobs/job1_run_A.qsub)
+
+if [ "$DEV" -eq 1 ]; then
+  say ""
+  say "job1 run_A     $J1   (dev split only; no other jobs)"
+  [ "$DRY_RUN" -eq 1 ] && { say ""; say "--dry-run: nothing was submitted."; exit 0; }
+  say ""
+  say "watch:    qstat -u \$USER"
+  say "logs:     $STUDY_DIR/logs/"
+  say "then, on the login node, for A, B and C:"
+  say "          python scripts/rubric_dev_check.py --rubric A --study-id $STUDY_ID"
+  say "          python scripts/rubric_dev_check.py --rubric A --freeze"
+  say "and submit the real run: scripts/submit_all.sh"
+  exit 0
+fi
 # shellcheck disable=SC2046,SC2086
 J2=$(submit $(RES run_B)    $VARS -hold_jid "$J1" jobs/job2_run_B.qsub)
 # shellcheck disable=SC2046,SC2086
