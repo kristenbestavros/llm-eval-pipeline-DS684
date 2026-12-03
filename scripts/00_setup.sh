@@ -578,7 +578,7 @@ PYCODE
       # shellcheck disable=SC2046,SC2086
       SJ="$(qsub -terse $("$PY" scripts/scc_resources.py run_A --study-id "$STUDY_ID_SMOKE" 2>/dev/null) \
             -N "smoke_$SMOKE_ALIAS" -l h_rt=00:40:00 \
-            -v STUDY_ID="$STUDY_ID_SMOKE" -v SMOKE_ALIAS="$SMOKE_ALIAS" "$SMOKE_SCRIPT" 2>&1 | tr -d '[:space:]')"
+            -v PROJECT_ROOT="$ROOT" -v STUDY_ID="$STUDY_ID_SMOKE" -v SMOKE_ALIAS="$SMOKE_ALIAS" "$SMOKE_SCRIPT" 2>&1 | tr -d '[:space:]')"
       if [ -z "$SJ" ]; then
         record FAIL smoke "qsub did not return a job id"
       else

@@ -20,7 +20,10 @@
 #$ -o  runs/
 
 JOB_NAME=job4_ada
-source "$(dirname "$0")/common.sh"
+# SGE runs a COPY of this script from its spool directory, so "$0" does not point into the
+# repository. The submit scripts pass PROJECT_ROOT; SGE_O_WORKDIR (where qsub ran) is the
+# fallback, and the script's own location covers running it directly with bash.
+source "${PROJECT_ROOT:-${SGE_O_WORKDIR:-$(cd "$(dirname "$0")/.." && pwd)}}/jobs/common.sh"
 setup_env
 trap finish EXIT
 

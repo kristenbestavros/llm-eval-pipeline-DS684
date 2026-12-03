@@ -167,7 +167,7 @@ say ""
 say "--- submitting ---"
 
 RES() { "$PY" scripts/scc_resources.py "$1" --study-id "$STUDY_ID" --study-config "$STUDY_CONFIG" ${SCC_CONFIG:+--scc-config "$SCC_CONFIG"}; }
-VARS="-v STUDY_ID=$STUDY_ID -v STUDY_CONFIG=$STUDY_CONFIG -v ROLES_CONFIG=$ROLES_CONFIG"
+VARS="-v PROJECT_ROOT=$ROOT -v STUDY_ID=$STUDY_ID -v STUDY_CONFIG=$STUDY_CONFIG -v ROLES_CONFIG=$ROLES_CONFIG"
 [ -n "$SPLIT" ] && VARS="$VARS -v SPLIT=$SPLIT"
 
 # qsub -terse prints just the job id. Older installations do not have it, so the id is

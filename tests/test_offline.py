@@ -932,6 +932,27 @@ class SubmitAll(unittest.TestCase):
         self.assertIn("SPLIT=dev", qsubs[0])
         self.assertIn("STUDY_ID=unittest_submit_dev", qsubs[0])
 
+    def test_jobs_find_common_sh_when_sge_runs_a_spooled_copy(self):
+        """SGE runs a copy of the job script from its spool directory, so "$0" is not in the
+        repository. Each job must still load jobs/common.sh (it then stops at STUDY_ID)."""
+        import tempfile
+        for qsub in sorted((ROOT / "jobs").glob("*.qsub")):
+            with tempfile.TemporaryDirectory() as spool:
+                copy = Path(spool) / "9074133"
+                shutil.copy2(qsub, copy)
+                env = {k: v for k, v in os.environ.items()
+                       if k not in ("STUDY_ID", "SGE_O_WORKDIR")}
+                env["PROJECT_ROOT"] = str(ROOT)
+                proc = subprocess.run(["bash", str(copy)], cwd=spool, capture_output=True,
+                                      text=True, env=env, timeout=30)
+                out = proc.stdout + proc.stderr
+                self.assertNotIn("common.sh: No such file", out, qsub.name)
+                self.assertIn("STUDY_ID is not set", out, qsub.name)
+
+    def test_every_job_is_told_where_the_repository_is(self):
+        for line in self.qsub_lines():
+            self.assertIn(f"PROJECT_ROOT={ROOT}", line)
+
     def test_preflight_passed_and_nothing_was_submitted(self):
         self.assertEqual(self.proc.returncode, 0, self.output)
         self.assertIn("--dry-run: nothing was submitted.", self.output)
