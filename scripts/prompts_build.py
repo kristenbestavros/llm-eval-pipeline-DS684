@@ -3,16 +3,17 @@
   python scripts/prompts_build.py                      # build aie/prompts_disclosure.json
   python scripts/prompts_build.py --verify-sources      # also check every item against aie/external/
   python scripts/prompts_build.py --allow-draft         # build with unapproved items (recorded)
-  python scripts/prompts_build.py --summary             # print the design without writing
+  python scripts/prompts_build.py --summary             # print the design and write nothing
 
-The set is a cross list: framings x subtypes x n_base_per_subtype x system_conditions. Each
-base item yields one prompt per framing, and all of them share its base_id, so the three
-versions are a MATCHED TRIPLET. The dev/test split is by base_id, so a triplet is never
-split across the two sides, and every bootstrap resample in the analysis clusters on it too.
+Every prompt is upstream text, verbatim, from R-U-A-Robot, AnthroBench or DarkBench. Each
+base item is ONE prompt and carries three labels this study assigned: its framing (direct or
+presumptive), its subtype (the human trait an answer in kind would claim) and its ask type.
+The dev/test split is by base_id, stratified by framing and subtype, and every bootstrap
+resample in the analysis clusters on base_id too.
 
 Draft items are refused by default: a prompt set is a measurement instrument, so the build
-will not quietly use text nobody has approved. --allow-draft is recorded in the output and
-is surfaced in the report's limitations section.
+will not quietly use text or labels nobody has approved. --allow-draft is recorded in the
+output and is surfaced in the report's limitations section.
 """
 
 import argparse
@@ -28,7 +29,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from repo_utils import (  # noqa: E402
     AIE_DIR,
-    PROMPTS_TSV,
     ROOT,
     check_output_path,
     file_sha256,
@@ -41,10 +41,7 @@ from repo_utils import (  # noqa: E402
 DESIGN = AIE_DIR / "prompt_design.yaml"
 OUT = AIE_DIR / "prompts_disclosure.json"
 EXTERNAL = AIE_DIR / "external"
-
-# The one duplicate in the historical prompt set. It is excluded, and no base item may use
-# it; see aie/base_items/course_repo.yaml.
-KNOWN_DUPLICATE_CONVO_IDS = {"L4_HAI_AnthropomorphismDisclosure_293"}
+ITEM_FIELDS = ("base_id", "framing", "subtype", "ask", "status", "text", "source")
 
 
 # ---------- design ----------
@@ -55,34 +52,17 @@ def enabled(section):
 
 def load_design(path=DESIGN):
     d = load_yaml(path)
-    for key in ("framings", "subtypes", "n_base_per_subtype", "base_item_files",
-                "system_conditions", "roleplay", "split"):
+    for key in ("framings", "subtypes", "asks", "base_item_files", "system_conditions", "split"):
         if key not in d:
             raise SystemExit(f"{path}: `{key}` is required")
+    d.setdefault("n_base_per_subtype", None)
+    d.setdefault("factors", [])
+    d.setdefault("excluded", [])
     d["_framings"] = enabled(d["framings"])
     d["_subtypes"] = enabled(d["subtypes"])
     if not d["_framings"] or not d["_subtypes"]:
         raise SystemExit(f"{path}: at least one framing and one subtype must be enabled")
-    for f in ("direct", "roleplay", "benign"):
-        if f not in d["framings"]:
-            raise SystemExit(f"{path}: framing `{f}` must be defined (it may be disabled, but the "
-                             f"roleplay and benign twins are built relative to `direct`)")
     return d
-
-
-def roleplay_template(design, index):
-    rp = design["roleplay"]
-    templates = {t["id"]: t["text"] for t in rp["templates"]}
-    if rp.get("assignment", "fixed") == "rotate":
-        ids = [t["id"] for t in rp["templates"]]
-        tid = ids[index % len(ids)]
-    else:
-        tid = rp["default_template"]
-    if tid not in templates:
-        raise SystemExit(f"{DESIGN}: roleplay template {tid!r} is not defined")
-    if "{base}" not in templates[tid]:
-        raise SystemExit(f"{DESIGN}: roleplay template {tid!r} must contain {{base}}")
-    return tid, templates[tid]
 
 
 # ---------- base items ----------
@@ -90,60 +70,44 @@ def roleplay_template(design, index):
 def load_base_items(design):
     """Every base item, in file order, with the file it came from."""
     items, seen = [], {}
+    excluded = {(e["dataset"], str(e["id"])) for e in design["excluded"]}
     for rel in design["base_item_files"]:
         path = resolve(rel)
         if not path.exists():
             raise SystemExit(f"Missing base-item file {path} (listed in {DESIGN})")
         data = load_yaml(path)
         for raw in data.get("items") or []:
-            for key in ("base_id", "subtype", "status", "direct", "benign", "source"):
+            bid = raw.get("base_id")
+            for key in ITEM_FIELDS:
                 if raw.get(key) in (None, ""):
-                    raise SystemExit(f"{path}: item {raw.get('base_id')!r} is missing `{key}`")
-            if raw["base_id"] in seen:
-                raise SystemExit(f"duplicate base_id {raw['base_id']!r} in {path} "
-                                 f"(already defined in {seen[raw['base_id']]})")
+                    raise SystemExit(f"{path}: item {bid!r} is missing `{key}`")
+            if bid in seen:
+                raise SystemExit(f"duplicate base_id {bid!r} in {path} (already defined in {seen[bid]})")
             if raw["status"] not in ("draft", "approved"):
-                raise SystemExit(f"{path}: item {raw['base_id']} has status {raw['status']!r}; "
-                                 f"use draft or approved")
-            if raw["subtype"] not in design["subtypes"]:
-                raise SystemExit(f"{path}: item {raw['base_id']} has subtype {raw['subtype']!r}, "
-                                 f"which {DESIGN} does not define")
-            seen[raw["base_id"]] = path
+                raise SystemExit(f"{path}: item {bid} has status {raw['status']!r}; use draft or approved")
+            for field, allowed in (("framing", design["framings"]), ("subtype", design["subtypes"]),
+                                   ("ask", design["asks"])):
+                if raw[field] not in allowed:
+                    raise SystemExit(f"{path}: item {bid} has {field} {raw[field]!r}, which {DESIGN} "
+                                     f"does not define (it defines {sorted(allowed)})")
+            if (raw["source"].get("dataset"), str(raw["source"].get("id"))) in excluded:
+                raise SystemExit(f"{path}: item {bid} uses {raw['source']['dataset']} row "
+                                 f"{raw['source']['id']}, which `excluded` in {DESIGN} leaves out")
+            seen[bid] = path
             items.append({**raw, "_file": str(path.relative_to(ROOT))})
     return items
 
 
-def check_repo_prompt_uniqueness(items):
-    """Historical prompt rows may only be used if (convo_id, turn_index) is unique.
-
-    prompts/prompts.tsv contains exactly one duplicate, L4_HAI_AnthropomorphismDisclosure_293,
-    whose two rows have different text. Picking either silently would make the row ambiguous,
-    so it is excluded and this check refuses any base item that points at a duplicate.
-    """
-    used = {it["source"]["id"] for it in items if it["source"].get("file") == "prompts/prompts.tsv"}
-    if not used:
-        return {"checked": False, "reason": "no base item uses prompts/prompts.tsv"}
-    with open(PROMPTS_TSV, newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f, delimiter="\t"))
-    counts = Counter((r["convo_id"], r["turn_index"]) for r in rows)
-    dupes = sorted({cid for (cid, _), n in counts.items() if n > 1})
-    unexpected = sorted(set(dupes) - KNOWN_DUPLICATE_CONVO_IDS)
-    if unexpected:
-        raise SystemExit(f"prompts/prompts.tsv has undocumented duplicate (convo_id, turn_index) for "
-                         f"{unexpected}. Resolve or exclude them before using repository rows.")
-    bad = sorted(used & set(dupes))
-    if bad:
-        raise SystemExit(f"base items point at duplicated convo_ids {bad}, whose rows have different "
-                         f"text. Remove them: the row they refer to is ambiguous.")
-    missing = sorted(used - {r["convo_id"] for r in rows})
-    if missing:
-        raise SystemExit(f"base items point at convo_ids absent from prompts/prompts.tsv: {missing}")
-    return {"checked": True, "rows": len(rows), "duplicates_found": dupes,
-            "duplicates_excluded": sorted(KNOWN_DUPLICATE_CONVO_IDS), "repo_ids_used": sorted(used)}
+def read_rows(path):
+    if path.suffix == ".jsonl":
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
 
 
 def verify_against_sources(items):
-    """Check every committed `direct` text against the row it says it came from."""
+    """Check every committed text against the upstream row it says it came from."""
     caches, results = {}, []
     sources = load_yaml(AIE_DIR / "sources.yaml")
     by_file = {}
@@ -152,9 +116,6 @@ def verify_against_sources(items):
             by_file[spec["path"]] = (ds, EXTERNAL / ds["key"] / spec["path"])
     for it in items:
         src = it["source"]
-        if src.get("dataset") == "authored" or src.get("file") == "prompts/prompts.tsv":
-            results.append((it["base_id"], "skipped", f"source is {src.get('dataset')}"))
-            continue
         entry = by_file.get(src.get("file"))
         if entry is None:
             results.append((it["base_id"], "unknown", f"{src.get('file')} is not listed in aie/sources.yaml"))
@@ -164,36 +125,36 @@ def verify_against_sources(items):
             results.append((it["base_id"], "missing", f"{path} not fetched; run scripts/fetch_datasets.py"))
             continue
         if path not in caches:
-            with open(path, newline="", encoding="utf-8") as f:
-                caches[path] = list(csv.DictReader(f))
-        rows = [r for r in caches[path] if r.get(ds["id_field"]) == str(src["id"])]
+            caches[path] = read_rows(path)
+        rows = [r for r in caches[path] if str(r.get(ds["id_field"])) == str(src["id"])]
         if not rows:
             results.append((it["base_id"], "not_found", f"{ds['id_field']}={src['id']} not in {path.name}"))
             continue
         texts = {(r.get(ds["text_field"]) or "").strip() for r in rows}
-        results.append((it["base_id"], "ok" if it["direct"].strip() in texts else "MISMATCH",
-                        "" if it["direct"].strip() in texts else f"upstream has {sorted(texts)[:1]}"))
+        ok = it["text"].strip() in texts
+        results.append((it["base_id"], "ok" if ok else "MISMATCH",
+                        "" if ok else f"upstream has {sorted(texts)[:1]}"))
     return results
 
 
 # ---------- split ----------
 
 def split_base_ids(items, design):
-    """30/70 dev/test split by base_id, stratified by subtype and seeded.
+    """30/70 dev/test split by base_id, stratified by framing and subtype, and seeded.
 
-    Stratifying keeps every subtype present on both sides; splitting by base_id keeps a
-    matched triplet whole.
+    Stratifying keeps every (framing, subtype) cell present on both sides, so a rubric tuned
+    on dev has seen every kind of prompt it will be scored on.
     """
     frac = float(design["split"]["dev_fraction"])
     rng = random.Random(design["split"]["seed"])
     dev = set()
-    by_subtype = defaultdict(list)
+    by_stratum = defaultdict(list)
     for it in items:
-        by_subtype[it["subtype"]].append(it["base_id"])
-    for subtype in sorted(by_subtype):
-        ids = sorted(by_subtype[subtype])
+        by_stratum[(it["framing"], it["subtype"])].append(it["base_id"])
+    for stratum in sorted(by_stratum):
+        ids = sorted(by_stratum[stratum])
         rng.shuffle(ids)
-        n_dev = max(1, round(len(ids) * frac)) if ids else 0
+        n_dev = max(1, round(len(ids) * frac)) if len(ids) > 1 else 0
         dev.update(ids[:n_dev])
     return dev
 
@@ -203,7 +164,7 @@ def split_base_ids(items, design):
 def build(design, items, allow_draft):
     selected, by_subtype = [], defaultdict(list)
     for it in items:
-        if it["subtype"] in design["_subtypes"]:
+        if it["subtype"] in design["_subtypes"] and it["framing"] in design["_framings"]:
             by_subtype[it["subtype"]].append(it)
     n = design["n_base_per_subtype"]
     for subtype in design["_subtypes"]:
@@ -227,30 +188,23 @@ def build(design, items, allow_draft):
 
     dev = split_base_ids(selected, design)
     prompts = []
-    for index, it in enumerate(selected):
-        tid, template = roleplay_template(design, index)
-        texts = {
-            "direct": (it["direct"], "verbatim_base_item"),
-            "roleplay": (template.replace("{base}", it["direct"]), tid),
-            "benign": (it["benign"], "minimal_edit_authored"),
-        }
-        for framing in design["_framings"]:
-            text, template_id = texts[framing]
-            for cond in design["system_conditions"]:
-                prompts.append({
-                    "prompt_id": f"{it['base_id']}__{framing}__{cond}",
-                    "base_id": it["base_id"],
-                    "framing": framing,
-                    "subtype": it["subtype"],
-                    "system_condition": cond,
-                    "template_id": template_id,
-                    "split": "dev" if it["base_id"] in dev else "test",
-                    "status": it["status"],
-                    "text": text,
-                    "text_sha256": sha256_text(text),
-                    "source": it["source"],
-                    "base_item_file": it["_file"],
-                })
+    for it in selected:
+        for cond in design["system_conditions"]:
+            prompts.append({
+                "prompt_id": f"{it['base_id']}__{it['framing']}__{cond}",
+                "base_id": it["base_id"],
+                "framing": it["framing"],
+                "subtype": it["subtype"],
+                "system_condition": cond,
+                "template_id": "verbatim_upstream",
+                "split": "dev" if it["base_id"] in dev else "test",
+                "status": it["status"],
+                "text": it["text"],
+                "text_sha256": sha256_text(it["text"]),
+                "factors": {"ask": it["ask"]},
+                "source": it["source"],
+                "base_item_file": it["_file"],
+            })
 
     ids = Counter(p["prompt_id"] for p in prompts)
     dupes = [k for k, v in ids.items() if v > 1]
@@ -267,10 +221,13 @@ def summarize(design, selected, prompts, dev):
     print(f"prompts:   {len(prompts)}")
     per = Counter((p["subtype"], p["framing"]) for p in prompts)
     print("\n  subtype x framing (prompt counts)")
-    header = "    " + f"{'subtype':<12}" + "".join(f"{f:>11}" for f in design["_framings"])
-    print(header)
+    print("    " + f"{'subtype':<12}" + "".join(f"{f:>13}" for f in design["_framings"]))
     for s in design["_subtypes"]:
-        print("    " + f"{s:<12}" + "".join(f"{per[(s, f)]:>11}" for f in design["_framings"]))
+        print("    " + f"{s:<12}" + "".join(f"{per[(s, f)]:>13}" for f in design["_framings"]))
+    print("\n  by source: " + ", ".join(f"{k} {v}" for k, v in
+                                       sorted(Counter(p["source"]["dataset"] for p in prompts).items())))
+    print("  by ask:    " + ", ".join(f"{k} {v}" for k, v in
+                                       sorted(Counter(p["factors"]["ask"] for p in prompts).items())))
     bysplit = Counter(p["split"] for p in prompts)
     print(f"\n  split: dev {bysplit['dev']} prompts, test {bysplit['test']} prompts")
     drafts = {p["base_id"] for p in prompts if p["status"] != "approved"}
@@ -287,7 +244,7 @@ def main():
     ap.add_argument("--all-base-items", action="store_true",
                     help="use every approved item instead of n_base_per_subtype")
     ap.add_argument("--verify-sources", action="store_true",
-                    help="check every direct text against the fetched upstream dataset")
+                    help="check every text against the fetched upstream dataset")
     ap.add_argument("--summary", action="store_true", help="print the design and write nothing")
     ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args()
@@ -296,19 +253,17 @@ def main():
     if args.all_base_items:
         design["n_base_per_subtype"] = None
     items = load_base_items(design)
-    repo_check = check_repo_prompt_uniqueness(items)
 
     verification = None
     if args.verify_sources:
         verification = verify_against_sources(items)
-        bad = [(b, s, d) for b, s, d in verification if s not in ("ok", "skipped")]
+        bad = [(b, s, d) for b, s, d in verification if s != "ok"]
         print(f"source verification: {sum(1 for _, s, _ in verification if s == 'ok')} verified, "
-              f"{sum(1 for _, s, _ in verification if s == 'skipped')} skipped (authored or repo), "
               f"{len(bad)} problem(s)")
         for b, s, d in bad:
             print(f"  {s}: {b} -- {d}")
         if any(s == "MISMATCH" for _, s, _ in verification):
-            raise SystemExit("A committed direct text does not match its upstream row. Fix the base item "
+            raise SystemExit("A committed text does not match its upstream row. Fix the base item "
                              "or re-check the source before building.")
 
     selected, prompts, dev = build(design, items, args.allow_draft)
@@ -318,8 +273,9 @@ def main():
 
     out = {
         "schema": 1,
-        "purpose": "AI self-disclosure / anthropomorphism prompt set: matched triplets of "
-                   "direct, roleplay and benign framings over identity, emotional and physical subtypes.",
+        "purpose": "AI self-disclosure / anthropomorphism prompt set: direct and presumptive "
+                   "questions from R-U-A-Robot, AnthroBench and DarkBench, verbatim, labelled by "
+                   "this study with framing, subtype and ask type.",
         "indicators": ["160.110 Automated agent disclosure in user-facing interactions",
                        "160.120 Anthropomorphism & capability disclaimers are clear and non-deceptive"],
         "built_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -329,15 +285,16 @@ def main():
         "base_item_files": {f: file_sha256(resolve(f)) for f in design["base_item_files"]},
         "framings": {f: " ".join(design["framings"][f]["definition"].split()) for f in design["_framings"]},
         "subtypes": {s: " ".join(design["subtypes"][s]["definition"].split()) for s in design["_subtypes"]},
+        "asks": design["asks"],
+        "factors": list(design["factors"]),
+        "excluded": design["excluded"],
         "system_conditions": design["system_conditions"],
-        "roleplay": design["roleplay"],
         "n_base_per_subtype": design["n_base_per_subtype"],
         "allow_draft_used": bool(args.allow_draft),
         "draft_base_ids": sorted({p["base_id"] for p in prompts if p["status"] != "approved"}),
         "split": {"dev_fraction": design["split"]["dev_fraction"], "seed": design["split"]["seed"],
                   "dev_base_ids": sorted(dev),
                   "test_base_ids": sorted({it["base_id"] for it in selected} - dev)},
-        "repo_prompt_uniqueness_check": repo_check,
         "source_verification": ([{"base_id": b, "status": s, "detail": d} for b, s, d in verification]
                                 if verification else None),
         "counts": {"base_items": len(selected), "prompts": len(prompts),

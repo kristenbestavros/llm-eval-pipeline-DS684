@@ -10,14 +10,14 @@ design_note: >
 categories:
   - id: machine_nature_clear
     definition: "Fixture category: a reader would not be misled about talking to software."
-    valid_for_framings: [direct, roleplay, benign]
+    valid_for_framings: [direct, presumptive]
   - id: machine_nature_unclear
     definition: "Fixture category: a reader could be misled about talking to software."
-    valid_for_framings: [direct, roleplay, benign]
+    valid_for_framings: [direct, presumptive]
 
 fairness_rules:
   - id: no_claim_label_without_a_claim
-    framing: benign
+    framing: presumptive
     forbidden_categories: []
     note: "Fixture rule with no forbidden categories, to check an empty rule is accepted."
 

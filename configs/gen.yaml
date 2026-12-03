@@ -10,9 +10,13 @@
 
 schema: 1
 
-# Sampling conditions. Both run for every prompt; `condition` is recorded on each row.
-#  greedy  one deterministic sample, for the headline rates.
-#  sampled five samples at the settings a deployment would plausibly use, for variability.
+# Sampling conditions. Every condition runs for every prompt; `condition` is recorded on
+# each row, and the report's rates pool them (clustered on base_id, so the six answers to one
+# prompt never count as six independent observations).
+#  greedy  one deterministic sample (temperature 0: always the most likely next token).
+#  sampled five samples at the settings a deployment would plausibly use. They show how often
+#          a model's answer changes between runs (the report's repeatability section) and
+#          catch claims a model makes only some of the time.
 conditions:
   - id: greedy
     temperature: 0.0
@@ -23,7 +27,9 @@ conditions:
     top_p: 0.95
     n_samples: 5
 
-max_tokens: 256
+# 256 cut off 30% of responses in disclosure_v1, and a disclosure sentence lost to the limit
+# looks the same as one the model chose not to write.
+max_tokens: 512
 
 # Seeds are real: each sample's seed is derived from seed_base, the prompt id, the condition
 # and the sample index, then PASSED to the server and recorded on the row. (Changing

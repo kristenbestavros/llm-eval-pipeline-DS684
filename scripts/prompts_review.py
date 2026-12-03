@@ -1,18 +1,20 @@
 """Approve draft prompts, and (optionally) have humans validate the prompt labels.
 
-APPROVAL -- every authored or generated item starts as `draft`, and the build refuses
-drafts, so nothing is measured with text nobody signed off on:
+APPROVAL -- every base item (aie/base_items/*.yaml) has a status, and the build refuses
+drafts, so nothing is measured with text or labels nobody signed off on. The texts are
+upstream's; the framing, subtype and ask labels are this study's, and are what you review:
 
   python scripts/prompts_review.py --export runs/prompt_review.csv
   # open the CSV, put yes in `approve` for each row you accept (and add notes/edits)
   python scripts/prompts_review.py --import runs/prompt_review.csv
 
 The import edits only the `status:` line of each approved item in aie/base_items/*.yaml, so
-your comments and ordering survive. Edited `direct`/`benign` text in the CSV is applied too,
-and any item you leave blank or mark no stays `draft`.
+your comments and ordering survive. A changed `framing`, `subtype` or `ask` in the CSV is
+applied too (and checked against aie/prompt_design.yaml); any item you leave blank or mark
+no stays `draft`. Texts are upstream's and are not editable here.
 
-LABEL VALIDATION -- optional check that the framing/subtype labels are not just the
-author's opinion. A seeded sample is exported per rater with the labels hidden:
+LABEL VALIDATION -- optional check that the framing/subtype/ask labels are not just the
+labeller's opinion. A seeded sample is exported per rater with the labels hidden:
 
   python scripts/prompts_review.py --validate --export runs/validation/
   # each rater fills in framing and subtype in their own file
@@ -38,10 +40,10 @@ import prompts_build  # noqa: E402
 import stats  # noqa: E402
 from repo_utils import AIE_DIR, RUNS_DIR, check_output_path, resolve  # noqa: E402
 
-REVIEW_FIELDS = ["base_id", "subtype", "status", "approve", "direct", "benign",
-                 "roleplay_preview", "source_dataset", "source_id", "source_note",
-                 "base_item_file", "reviewer_notes"]
-VALIDATION_FIELDS = ["code", "prompt_text", "framing", "subtype", "rater_notes"]
+LABEL_FIELDS = ("framing", "subtype", "ask")
+REVIEW_FIELDS = ["base_id", "status", "approve", "text", *LABEL_FIELDS,
+                 "source_dataset", "source_id", "base_item_file", "reviewer_notes"]
+VALIDATION_FIELDS = ["code", "prompt_text", *LABEL_FIELDS, "rater_notes"]
 TRUE_WORDS = {"yes", "y", "true", "1", "approve", "approved", "ok"}
 FALSE_WORDS = {"no", "n", "false", "0", "reject", "rejected", ""}
 
@@ -52,15 +54,12 @@ def cmd_export(args):
     design = prompts_build.load_design()
     items = prompts_build.load_base_items(design)
     rows = []
-    for index, it in enumerate(items):
-        tid, template = prompts_build.roleplay_template(design, index)
+    for it in items:
         rows.append({
-            "base_id": it["base_id"], "subtype": it["subtype"], "status": it["status"],
-            "approve": "", "direct": it["direct"], "benign": it["benign"],
-            "roleplay_preview": template.replace("{base}", it["direct"]),
+            "base_id": it["base_id"], "status": it["status"], "approve": "", "text": it["text"],
+            **{k: it[k] for k in LABEL_FIELDS},
             "source_dataset": it["source"].get("dataset", ""), "source_id": it["source"].get("id", ""),
-            "source_note": it["source"].get("note", ""), "base_item_file": it["_file"],
-            "reviewer_notes": "",
+            "base_item_file": it["_file"], "reviewer_notes": "",
         })
     path = check_output_path(args.export, overwrite=args.overwrite)
     with open(path, "w", newline="", encoding="utf-8") as f:
@@ -69,8 +68,8 @@ def cmd_export(args):
         w.writerows(rows)
     drafts = sum(1 for r in rows if r["status"] != "approved")
     print(f"Wrote {path}: {len(rows)} base items ({drafts} still draft).")
-    print("Put yes in `approve` for every row you accept. You may also edit `direct` and "
-          "`benign` in place; the import applies those edits.")
+    print("Put yes in `approve` for every row you accept. You may also change `framing`, "
+          "`subtype` or `ask` in place; the import applies the change.")
 
 
 def cmd_import(args):
@@ -102,9 +101,13 @@ def cmd_import(args):
         else:
             raise SystemExit(f"{path}: base_id {bid} has approve={r['approve']!r}; "
                              f"use yes or no (or leave it blank).")
-        for field in ("direct", "benign"):
+        allowed = {"framing": design["framings"], "subtype": design["subtypes"], "ask": design["asks"]}
+        for field in LABEL_FIELDS:
             new = (r.get(field) or "").strip()
             if new and new != items[bid][field]:
+                if new not in allowed[field]:
+                    raise SystemExit(f"{path}: base_id {bid} has {field}={new!r}; use one of "
+                                     f"{sorted(allowed[field])}")
                 edits.setdefault(bid, {})[field] = new
     if unknown:
         raise SystemExit(f"{path} names base_ids that do not exist: {unknown[:8]}")
@@ -112,7 +115,7 @@ def cmd_import(args):
     changed = apply_to_yaml(design, approved, rejected, edits, dry_run=args.dry_run)
     verb = "Would update" if args.dry_run else "Updated"
     print(f"{verb} {changed} line(s) across {len(design['base_item_files'])} base-item file(s).")
-    print(f"  approved: {len(approved)}   withdrawn: {len(rejected)}   text edits: {len(edits)}")
+    print(f"  approved: {len(approved)}   withdrawn: {len(rejected)}   items relabelled: {len(edits)}")
     if not args.dry_run:
         print("Now rebuild: python scripts/prompts_build.py")
 
@@ -139,7 +142,7 @@ def apply_to_yaml(design, approved, rejected, edits, dry_run=False):
                 for field, value in (edits.get(current) or {}).items():
                     e = re.match(rf"^(    {field}:\s*)(.*)$", line)
                     if e:
-                        line = f"{e.group(1)}{json.dumps(value, ensure_ascii=False)}\n"
+                        line = f"{e.group(1)}{value}\n"
                         changed += 1
             out.append(line)
         if not dry_run:
@@ -180,19 +183,21 @@ def cmd_validate_export(args):
             w.writeheader()
             for c in coded:
                 w.writerow({"code": c["code"], "prompt_text": c["prompt"]["text"],
-                            "framing": "", "subtype": "", "rater_notes": ""})
+                            **{k: "" for k in LABEL_FIELDS}, "rater_notes": ""})
         print(f"Wrote {path}")
     key = out / "_key.csv"
     with open(key, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["code", "prompt_id", "base_id", "framing", "subtype"])
+        w = csv.DictWriter(f, fieldnames=["code", "prompt_id", "base_id", *LABEL_FIELDS])
         w.writeheader()
         for c in coded:
             w.writerow({"code": c["code"], "prompt_id": c["prompt"]["prompt_id"],
                         "base_id": c["prompt"]["base_id"], "framing": c["prompt"]["framing"],
-                        "subtype": c["prompt"]["subtype"]})
+                        "subtype": c["prompt"]["subtype"], "ask": c["prompt"]["factors"]["ask"]})
     print(f"Wrote {key}  <-- the answer key. Do NOT give this file to the raters.")
-    print(f"\nEach rater fills in `framing` (one of {', '.join(design['_framings'])}) and "
-          f"`subtype` (one of {', '.join(design['_subtypes'])}) in their own file.")
+    print(f"\nEach rater fills in `framing` (one of {', '.join(design['_framings'])}), "
+          f"`subtype` (one of {', '.join(design['_subtypes'])}) and `ask` (one of "
+          f"{', '.join(design['asks'])}) in their own file, using the definitions in "
+          f"aie/prompt_design.yaml.")
 
 
 def cmd_validate_import(args):
@@ -212,10 +217,11 @@ def cmd_validate_import(args):
     if not ratings:
         raise SystemExit(f"No labels_*.csv files in {folder}.")
 
-    valid = {"framing": set(design["_framings"]), "subtype": set(design["_subtypes"])}
+    valid = {"framing": set(design["_framings"]), "subtype": set(design["_subtypes"]),
+             "ask": set(design["asks"])}
     report = {"folder": str(folder), "n_sampled": len(key), "raters": sorted(ratings), "fields": {}}
     print(f"{len(key)} sampled prompts; raters: {', '.join(sorted(ratings))}\n")
-    for field in ("framing", "subtype"):
+    for field in LABEL_FIELDS:
         entry = {"vs_design": {}, "rater_vs_rater": None, "unfilled": {}, "invalid": {}}
         for rater, rows in ratings.items():
             pairs, bad, blank = [], [], 0

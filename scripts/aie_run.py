@@ -1,10 +1,10 @@
 """AIE stage: generate responses to the disclosure prompt set, then judge them.
 
   # stage 1 -- one target at a time (a vLLM server for that model must be running)
-  python scripts/aie_run.py generate --model llama --split test --study-id disclosure_v1
+  python scripts/aie_run.py generate --model llama --split test --study-id disclosure_v2
 
   # stage 2 -- one judge at a time, under one rubric; judges EVERY target's generations
-  python scripts/aie_run.py judge --judge qwen --rubric A --study-id disclosure_v1
+  python scripts/aie_run.py judge --judge qwen --rubric A --study-id disclosure_v2
 
 Both stages are non-interactive, append-only and resumable: existing keys are skipped, so a
 job killed at its wall-clock limit can be resubmitted and will carry on. Outputs:

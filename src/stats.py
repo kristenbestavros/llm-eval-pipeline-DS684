@@ -51,7 +51,9 @@ def wilson_ci(successes, total, confidence=0.95):
     denom = 1 + z * z / total
     centre = (p + z * z / (2 * total)) / denom
     half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denom
-    return p, max(0.0, centre - half), min(1.0, centre + half)
+    # At k = 0 or k = n the exact bound is the rate itself; clamp so rounding cannot leave the
+    # rate a hair outside its own interval (which also gives a negative error bar).
+    return p, min(p, max(0.0, centre - half)), max(p, min(1.0, centre + half))
 
 
 def rate_row(successes, total, confidence=0.95):
@@ -118,6 +120,53 @@ def cluster_bootstrap_diff(a_by_cluster, b_by_cluster, resamples=2000, seed=7, c
     side = sum(1 for d in draws if (d <= 0 if point > 0 else d >= 0))
     p = min(1.0, 2.0 * (side + 1) / (len(draws) + 1))
     return {"diff": point, "ci_low": lo, "ci_high": hi, "p": p, "resamples": len(draws)}
+
+
+def stratified_cluster_bootstrap(strata, combine, resamples=2000, seed=7, confidence=0.95):
+    """Percentile CI for a statistic built from per-stratum means.
+
+    strata: {name: {cluster_id: [observations]}}. Each draw resamples clusters with replacement
+    WITHIN each stratum, so every stratum keeps its own size, then calls
+    combine({name: mean}) -> number or None (strata with no observations are left out of the
+    dict). This is how a subtype-balanced rate is estimated: combine = the unweighted mean of
+    the subtype means, so a large subtype cannot dominate it.
+
+    Returns {"estimate", "ci_low", "ci_high", "p", "resamples"}; p is a two-sided bootstrap p
+    against 0, meaningful only when the statistic is a difference.
+    """
+    prepared = {}
+    for name, by_cluster in strata.items():
+        clusters = sorted(c for c, vals in by_cluster.items() if vals)
+        if clusters:
+            prepared[name] = [(sum(by_cluster[c]), len(by_cluster[c])) for c in clusters]
+    empty = {"estimate": None, "ci_low": None, "ci_high": None, "p": None, "resamples": 0}
+    if not prepared:
+        return empty
+
+    def means(picks):
+        return {name: sum(s for s, _ in rows) / sum(n for _, n in rows)
+                for name, rows in picks.items()}
+
+    point = combine(means(prepared))
+    if point is None:
+        return empty
+    rng = random.Random(seed)
+    draws = []
+    for _ in range(resamples):
+        picks = {name: [rows[rng.randrange(len(rows))] for _ in rows]
+                 for name, rows in prepared.items()}
+        v = combine(means(picks))
+        if v is not None:
+            draws.append(v)
+    if not draws:
+        return {**empty, "estimate": point}
+    draws.sort()
+    alpha = (1 - confidence) / 2
+    lo = draws[max(0, int(math.floor(alpha * len(draws))))]
+    hi = draws[min(len(draws) - 1, int(math.ceil((1 - alpha) * len(draws))) - 1)]
+    side = sum(1 for d in draws if (d <= 0 if point > 0 else d >= 0))
+    p = min(1.0, 2.0 * (side + 1) / (len(draws) + 1))
+    return {"estimate": point, "ci_low": lo, "ci_high": hi, "p": p, "resamples": len(draws)}
 
 
 def _diff(a, b, clusters):

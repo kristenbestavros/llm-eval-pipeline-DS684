@@ -6,7 +6,10 @@
 
 schema: 1
 
-study_id: disclosure_v1
+# disclosure_v2: R-U-A-Robot + AnthroBench + DarkBench prompt set (direct and presumptive
+# framings), max_tokens 512. A new id, so none of disclosure_v1's generations (a different
+# prompt set) can be resumed into it.
+study_id: disclosure_v2
 
 # What this study measures. These are the two course L4 indicators; the repository's own
 # L4_HAI_* ids are separate identifiers whose alignment with course ids is not documented.
@@ -39,7 +42,7 @@ ada:
   recall_audit_per_doc: 150
 
 analysis:
-  # Resampling is clustered by base_id so a matched triplet stays together.
+  # Resampling is clustered by base_id, so the repeated samples of one prompt stay together.
   bootstrap_resamples: 2000
   bootstrap_seed: 7
   # Seed for choosing which examples appear in samples/*.md, so the report is reproducible.

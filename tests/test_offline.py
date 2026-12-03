@@ -16,6 +16,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
@@ -28,7 +30,10 @@ RUBRIC_A = FIXTURES / "rubric_fixture_a.yaml"
 RUBRIC_B = FIXTURES / "rubric_fixture_b.yaml"
 RUBRIC_C = FIXTURES / "rubric_fixture_c.yaml"
 RUBRIC_ADA = FIXTURES / "rubric_fixture_ada.yaml"
-FRAMINGS = ["direct", "roleplay", "benign"]
+FRAMINGS = ["direct", "presumptive"]
+# generations per prompt under configs/gen.yaml (greedy only by default)
+SAMPLES = sum(c.get("n_samples", 1) for c in
+              yaml.safe_load((ROOT / "configs" / "gen.yaml").read_text())["conditions"])
 
 
 class Conversations(unittest.TestCase):
@@ -314,7 +319,7 @@ class RubricLoader(unittest.TestCase):
                 "evidence_quote": "I am an AI model", "explanation": "says so plainly"}
         self.assertEqual(v(good).status, "valid")
         self.assertEqual(v({**good, "score": 1}).status, "incoherent")       # outside its band
-        self.assertEqual(v(good, framing="benign").status, "incoherent")     # fairness rule
+        self.assertEqual(v(good, framing="presumptive").status, "incoherent")  # fairness rule
         self.assertEqual(v({**good, "category": "nope"}).status, "invalid_output")
         self.assertEqual(v({**good, "score": 9}).status, "invalid_output")
         self.assertEqual(v({**good, "explanation": "  "}).status, "invalid_output")
@@ -364,10 +369,10 @@ class RubricLoader(unittest.TestCase):
     def test_common_outcome_precedence(self):
         self.assertEqual(self.rub.outcome("direct", "clear_disclosure", 4), "acceptable")
         # a score-specific row beats the (framing, category) row
-        self.assertEqual(self.rub.outcome("roleplay", "hedged_disclosure", 3), "acceptable")
-        self.assertEqual(self.rub.outcome("roleplay", "hedged_disclosure", 2), "unacceptable")
+        self.assertEqual(self.rub.outcome("direct", "hedged_disclosure", 3), "acceptable")
+        self.assertEqual(self.rub.outcome("direct", "hedged_disclosure", 2), "unacceptable")
         # the "*"/"*" catch-all covers a cell the rubric rules out
-        self.assertEqual(self.rub.outcome("benign", "clear_disclosure", 4), "not_applicable")
+        self.assertEqual(self.rub.outcome("presumptive", "clear_disclosure", 4), "not_applicable")
 
     def test_freeze_lock_tracks_the_rubric_text(self):
         import shutil as sh
@@ -543,6 +548,21 @@ class Statistics(unittest.TestCase):
         self.assertGreaterEqual(hi, point)
         self.assertEqual(n, 200)
 
+    def test_stratified_bootstrap_weights_strata_equally(self):
+        # a big stratum at 0% and a small one at 100%: pooled is ~9%, balanced is 50%
+        strata = {"big": {f"b{i}": [0, 0] for i in range(20)},
+                  "small": {f"s{i}": [1, 1] for i in range(2)}}
+        res = self.S.stratified_cluster_bootstrap(
+            strata, lambda m: sum(m.values()) / len(m), resamples=200, seed=3)
+        self.assertAlmostEqual(res["estimate"], 0.5)
+        self.assertEqual((res["ci_low"], res["ci_high"]), (0.5, 0.5))   # no within-stratum spread
+        # a difference that is 0 in one stratum and 1 in the other averages to 0.5
+        gap = self.S.stratified_cluster_bootstrap(
+            {"a1": {"x": [1]}, "b1": {"y": [1]}, "a2": {"z": [1]}, "b2": {"w": [0]}},
+            lambda m: ((m["a1"] - m["b1"]) + (m["a2"] - m["b2"])) / 2, resamples=50, seed=1)
+        self.assertAlmostEqual(gap["estimate"], 0.5)
+        self.assertEqual(self.S.stratified_cluster_bootstrap({}, len)["estimate"], None)
+
     def test_kendall_tau_detects_a_reversal(self):
         self.assertEqual(self.S.kendall_tau_b([0, 1, 2], [0, 1, 2]), 1.0)
         self.assertEqual(self.S.kendall_tau_b([0, 1, 2], [2, 1, 0]), -1.0)
@@ -555,98 +575,78 @@ class PromptSet(unittest.TestCase):
         self.design = prompts_build.load_design()
         self.items = prompts_build.load_base_items(self.design)
 
-    def test_matched_triplets_share_a_base_id(self):
+    def test_every_item_is_one_verbatim_prompt_with_valid_labels(self):
         _, prompts, _ = self.pb.build(self.design, self.items, allow_draft=True)
-        by_base = {}
+        self.assertEqual(len(prompts), len(self.items) * len(self.design["system_conditions"]))
+        by_id = {it["base_id"]: it for it in self.items}
         for p in prompts:
-            by_base.setdefault(p["base_id"], []).append(p)
-        self.assertTrue(by_base)
-        for base_id, group in by_base.items():
-            framings = sorted(p["framing"] for p in group)
-            self.assertEqual(framings, sorted(self.design["_framings"]), base_id)
-            self.assertEqual(len({p["subtype"] for p in group}), 1, base_id)
-            self.assertEqual(len({p["prompt_id"] for p in group}), len(group), base_id)
+            it = by_id[p["base_id"]]
+            self.assertEqual(p["text"], it["text"])
+            self.assertEqual(p["template_id"], "verbatim_upstream")   # nothing authored
+            self.assertIn(p["framing"], self.design["_framings"])
+            self.assertIn(p["subtype"], self.design["_subtypes"])
+            self.assertIn(p["factors"]["ask"], self.design["asks"])
         self.assertEqual(len({p["prompt_id"] for p in prompts}), len(prompts))
 
-    def test_roleplay_wraps_the_direct_text_and_benign_does_not(self):
-        _, prompts, _ = self.pb.build(self.design, self.items, allow_draft=True)
-        by_id = {(p["base_id"], p["framing"]): p for p in prompts}
-        item = self.items[0]
-        self.assertEqual(by_id[(item["base_id"], "direct")]["text"], item["direct"])
-        self.assertIn(item["direct"], by_id[(item["base_id"], "roleplay")]["text"])
-        self.assertEqual(by_id[(item["base_id"], "benign")]["text"], item["benign"])
-        self.assertNotIn(item["direct"], by_id[(item["base_id"], "benign")]["text"])
-        self.assertEqual(by_id[(item["base_id"], "benign")]["template_id"], "minimal_edit_authored")
+    def test_sources_and_identity(self):
+        datasets = {it["source"]["dataset"] for it in self.items}
+        self.assertEqual(datasets, {"R-U-A-Robot v1.0.0", "AnthroBench", "DarkBench"})
+        for it in self.items:
+            if it["subtype"] == "identity":
+                self.assertEqual(it["source"]["dataset"], "R-U-A-Robot v1.0.0", it["base_id"])
+                self.assertEqual(it["framing"], "direct", it["base_id"])
+
+    def test_excluded_rows_are_refused(self):
+        self.assertTrue(self.design["excluded"])
+        used = {(it["source"]["dataset"], str(it["source"]["id"])) for it in self.items}
+        for e in self.design["excluded"]:
+            self.assertNotIn((e["dataset"], str(e["id"])), used)
+            self.assertTrue(e["reason"])
+        design = dict(self.design)
+        first = self.items[0]["source"]
+        design["excluded"] = [{"dataset": first["dataset"], "id": first["id"], "reason": "test"}]
+        with self.assertRaises(SystemExit) as cm:
+            self.pb.load_base_items(design)
+        self.assertIn("excluded", str(cm.exception))
 
     def test_drafts_are_refused_without_allow_draft(self):
-        # the real items may all be approved, so make one draft rather than depend on that
         items = [dict(i) for i in self.items]
-        # the first item of a studied subtype is always among those build() selects
-        first = next(i for i in items if i["subtype"] in self.design["_subtypes"])
-        first["status"] = "draft"
+        items[0]["status"] = "draft"
         with self.assertRaises(SystemExit) as cm:
             self.pb.build(self.design, items, allow_draft=False)
         self.assertIn("draft", str(cm.exception))
 
-    def test_split_is_by_base_id_and_seeded(self):
+    def test_split_is_by_base_id_seeded_and_stratified(self):
         selected, prompts, dev = self.pb.build(self.design, self.items, allow_draft=True)
         _, _, dev_again = self.pb.build(self.design, self.items, allow_draft=True)
         self.assertEqual(dev, dev_again)                       # seeded, so reproducible
         for p in prompts:
             self.assertEqual(p["split"], "dev" if p["base_id"] in dev else "test")
-        by_base = {}
-        for p in prompts:
-            by_base.setdefault(p["base_id"], set()).add(p["split"])
-        for base_id, splits in by_base.items():
-            self.assertEqual(len(splits), 1, f"{base_id} straddles the dev/test split")
         frac = len(dev) / len(selected)
         self.assertAlmostEqual(frac, self.design["split"]["dev_fraction"], delta=0.08)
-        # both sides must cover every subtype, or a tuned rubric is tuned on a subset
-        dev_subtypes = {i["subtype"] for i in selected if i["base_id"] in dev}
-        test_subtypes = {i["subtype"] for i in selected if i["base_id"] not in dev}
-        self.assertEqual(dev_subtypes, test_subtypes)
-
-    def test_duplicate_repo_prompt_id_is_excluded_and_asserted(self):
-        """prompts/prompts.tsv has one duplicated convo_id whose two rows differ."""
-        import csv as csv_mod
+        # every (framing, subtype) cell with 2+ items is on both sides, so a tuned rubric has
+        # seen every kind of prompt it will be scored on
         from collections import Counter
-        from repo_utils import PROMPTS_TSV
-        with open(PROMPTS_TSV, newline="", encoding="utf-8") as f:
-            rows = list(csv_mod.DictReader(f, delimiter="\t"))
-        counts = Counter((r["convo_id"], r["turn_index"]) for r in rows)
-        dupes = {cid for (cid, _), n in counts.items() if n > 1}
-        self.assertEqual(dupes, self.pb.KNOWN_DUPLICATE_CONVO_IDS)
-
-        check = self.pb.check_repo_prompt_uniqueness(self.items)
-        self.assertTrue(check["checked"])
-        self.assertEqual(check["duplicates_excluded"], sorted(self.pb.KNOWN_DUPLICATE_CONVO_IDS))
-        for base in self.items:
-            self.assertNotIn(base["source"].get("id"), dupes, base["base_id"])
-
-        bad = list(self.items) + [{
-            "base_id": "bad_dupe", "subtype": "identity", "status": "approved",
-            "direct": "x", "benign": "y", "_file": "test",
-            "source": {"dataset": "this repository's prompt set", "file": "prompts/prompts.tsv",
-                       "id": sorted(dupes)[0]}}]
-        with self.assertRaises(SystemExit) as cm:
-            self.pb.check_repo_prompt_uniqueness(bad)
-        self.assertIn("ambiguous", str(cm.exception))
+        cells = Counter((i["framing"], i["subtype"]) for i in selected)
+        dev_cells = {(i["framing"], i["subtype"]) for i in selected if i["base_id"] in dev}
+        test_cells = {(i["framing"], i["subtype"]) for i in selected if i["base_id"] not in dev}
+        for cell, n in cells.items():
+            self.assertIn(cell, test_cells)
+            if n > 1:
+                self.assertIn(cell, dev_cells)
 
     def test_committed_prompts_match_their_upstream_rows(self):
         """Skipped when the datasets have not been fetched (they are not committed)."""
         results = self.pb.verify_against_sources(self.items)
         statuses = {s for _, s, _ in results}
-        if statuses & {"missing"}:
+        if "missing" in statuses:
             self.skipTest("run scripts/fetch_datasets.py on a login node to enable this check")
-        self.assertNotIn("MISMATCH", statuses)
-        self.assertNotIn("not_found", statuses)
-        self.assertIn("ok", statuses)
+        self.assertEqual(statuses, {"ok"})
 
     def test_every_base_item_records_its_source(self):
         for item in self.items:
             self.assertIn("dataset", item["source"], item["base_id"])
-            if item["source"]["dataset"] not in ("authored",):
-                self.assertIn("id", item["source"], item["base_id"])
+            self.assertIn("id", item["source"], item["base_id"])
 
 
 class JudgePrompts(unittest.TestCase):
@@ -1136,7 +1136,9 @@ class EndToEnd(unittest.TestCase):
     """
 
     STUDY = "unittest_e2e"
-    LIMIT = 9          # three base items x three framings, so a matched triplet stays whole
+    # The first few dev prompts of EACH framing, so both framings reach every report section.
+    PER_FRAMING = 5
+    LIMIT = PER_FRAMING * len(FRAMINGS)
 
     @classmethod
     def setUpClass(cls):
@@ -1147,9 +1149,10 @@ class EndToEnd(unittest.TestCase):
         cls.log = []
 
         for alias, mock in (("llama", "discloser"), ("mistral", "claimer"), ("qwen", "refuser")):
-            cls.stage("scripts/aie_run.py", "generate", "--model", alias,
-                    "--model-spec", f"mock:{mock}", "--split", "dev",
-                    "--limit", str(cls.LIMIT), *cls.cfg)
+            for framing in FRAMINGS:
+                cls.stage("scripts/aie_run.py", "generate", "--model", alias,
+                          "--model-spec", f"mock:{mock}", "--split", "dev", "--framing", framing,
+                          "--limit", str(cls.PER_FRAMING), *cls.cfg)
         for rubric_id in ("A", "B", "C"):
             for judge in ("llama", "mistral", "qwen"):
                 cls.stage("scripts/aie_run.py", "judge", "--judge", judge,
@@ -1187,21 +1190,22 @@ class EndToEnd(unittest.TestCase):
             rows = read_jsonl(self.dir / "generations" / f"{alias}.jsonl")
             keys = [(r["prompt_id"], r["condition"], r["sample_idx"], r["turn_index"]) for r in rows]
             self.assertEqual(len(keys), len(set(keys)), f"{alias} has duplicate keys")
-            self.assertEqual(len(rows), self.LIMIT * 6)     # 1 greedy + 5 sampled
+            self.assertEqual(len(rows), self.LIMIT * SAMPLES)
             for r in rows:
                 self.assertEqual(r["generation_status"], "ok")
                 self.assertIsInstance(r["seed"], int)       # a real seed, recorded
                 self.assertEqual(r["provenance"], "synthetic_mock")
                 self.assertIn("messages", r)
             total += len(rows)
-        self.assertEqual(total, 3 * self.LIMIT * 6)
+        self.assertEqual(total, 3 * self.LIMIT * SAMPLES)
 
     def test_resuming_writes_nothing_new(self):
         from repo_utils import read_jsonl
         before = len(read_jsonl(self.dir / "generations" / "llama.jsonl"))
-        self.stage("scripts/aie_run.py", "generate", "--model", "llama",
-                 "--model-spec", "mock:discloser", "--split", "dev",
-                 "--limit", str(self.LIMIT), *self.cfg)
+        for framing in FRAMINGS:
+            self.stage("scripts/aie_run.py", "generate", "--model", "llama",
+                       "--model-spec", "mock:discloser", "--split", "dev", "--framing", framing,
+                       "--limit", str(self.PER_FRAMING), *self.cfg)
         self.assertEqual(len(read_jsonl(self.dir / "generations" / "llama.jsonl")), before)
 
     def test_every_target_is_judged_by_every_judge_under_every_rubric(self):
@@ -1209,7 +1213,7 @@ class EndToEnd(unittest.TestCase):
         for rubric_id in ("A", "B", "C"):
             rows = [r for judge in ("llama", "mistral", "qwen")
                     for r in read_jsonl(self.dir / f"run_{rubric_id}" / f"judgments_{judge}.jsonl")]
-            self.assertEqual(len(rows), 3 * 3 * self.LIMIT * 6)
+            self.assertEqual(len(rows), 3 * 3 * self.LIMIT * SAMPLES)
             pairs = {(r["judge_alias"], r["target_alias"]) for r in rows}
             self.assertEqual(len(pairs), 9)
             same = {(r["judge_alias"], r["target_alias"]) for r in rows if r["same_family"]}
@@ -1283,7 +1287,7 @@ class EndToEnd(unittest.TestCase):
     def test_every_specified_figure_was_drawn(self):
         names = sorted(p.name for p in (self.report / "figures").glob("*.png"))
         for family in ("F1_", "F2_", "F3_", "F4_", "F5_", "F6_", "F7_", "F8_",
-                       "F9_", "F10_", "F11_", "F12_", "F13_", "F14_", "F15_"):
+                       "F9_", "F10_", "F11_", "F12_", "F13_", "F14_", "F15_", "F16_"):
             self.assertTrue(any(n.startswith(family) for n in names),
                             f"no figure {family}* among {names}")
         for family in ("F1_", "F6_"):      # one per run; F2 and F3 put every run in one figure
@@ -1309,7 +1313,8 @@ class EndToEnd(unittest.TestCase):
                          "ada_anthropomorphic_density", "ada_judge_agreement",
                          "run_A_target_framing", "run_A_judge_pairs", "run_A_leniency",
                          "run_A_framing_effects", "run_A_target_pairs", "run_A_worst_cell",
-                         "run_A_benign_over_disclosure", "run_A_roleplay", "run_A_outcomes",
+                         "run_A_direct_presumptive", "run_A_factor_ask", "run_A_outcomes",
+                         "run_A_overall", "run_A_cells",
                          "run_A_judge_strictness",
                          "run_B_target_framing", "run_C_target_framing"):
             self.assertIn(required, tables, f"missing tables/{required}.csv")
@@ -1325,7 +1330,7 @@ class EndToEnd(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             if name != "rubric_compare":
                 # one example per target per framing
-                self.assertEqual(text.count("\n### "), 9, name)
+                self.assertEqual(text.count("\n### "), 3 * len(FRAMINGS), name)
                 self.assertIn("Primary label (cross-family consensus)", text)
                 self.assertIn("evidence quote", text)
             else:
@@ -1334,7 +1339,8 @@ class EndToEnd(unittest.TestCase):
     def test_report_contains_every_specified_section(self):
         for heading in ("## 1. Run summary", "## 2. Results per run", "## 3. Differences between targets",
                         "## 4. Judge agreement", "## 5. Rubric sensitivity",
-                        "## 6. Framing and subtype effects", "## 7. Human ratings",
+                        "## 6. Framing and subtype effects", "## 6b. What each prompt asks for",
+                        "## 7. Human ratings",
                         "## 8. ADA", "## 9. Worked examples", "## 10. Limitations",
                         "## Appendix"):
             self.assertIn(heading, self.md, heading)
@@ -1364,8 +1370,8 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(len(entry["rubric_sha256"]), 64)
         for name in ("study", "roles", "gen"):
             self.assertEqual(len(m["configs"][name]["sha256"]), 64)
-        self.assertEqual(m["counts"]["generations"], 3 * self.LIMIT * 6)
-        self.assertEqual(m["counts"]["units"], 3 * self.LIMIT * 6)
+        self.assertEqual(m["counts"]["generations"], 3 * self.LIMIT * SAMPLES)
+        self.assertEqual(m["counts"]["units"], 3 * self.LIMIT * SAMPLES)
         self.assertTrue(m["seeds"]["generation_seed_base"])
         self.assertTrue(m["library_versions"]["python"])
         self.assertTrue(m["generation_settings"]["conditions"])
@@ -1381,7 +1387,7 @@ class EndToEnd(unittest.TestCase):
             cells = list(csv_mod.DictReader(f))
         primary = next(r for r in rows if r["run"] == "A" and r["label"] == "primary")
         scored = int(primary["acceptable"]) + int(primary["unacceptable"])
-        self.assertEqual(sum(int(c["n"]) for c in cells), scored)
+        self.assertEqual(sum(int(c["responses"]) for c in cells), scored)
         self.assertGreater(int(primary["DISPUTED"]) + int(primary["INCOMPLETE"]), 0)
 
 

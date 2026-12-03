@@ -104,6 +104,10 @@ class Study:
         # The prompt set is loaded first: it defines the framings the rubric loader validates
         # against, and the framing/subtype order the tables and figures use.
         self.prompt_set = self._load_json(resolve(self.study_cfg["prompt_set"])) or {}
+        # Per-prompt labels beyond framing and subtype (the ask type), for section 6b and F16.
+        self.factors = list(self.prompt_set.get("factors") or [])
+        self.prompt_factors = {p["prompt_id"]: p.get("factors") or {}
+                               for p in self.prompt_set.get("prompts") or []}
         self.generations = self._load_generations()
         self.rubrics, self.judgments = self._load_runs()
         self.ada = self._load_ada()
@@ -332,11 +336,84 @@ def clustered(units, rid, kind="primary"):
     return dict(out)
 
 
-def boot_rate(study, units, rid, kind="primary"):
-    point, lo, hi, n = S.cluster_bootstrap_ci(
-        clustered(units, rid, kind), S.mean_or_none,
+CELL_MIN_ITEMS = 5   # a cell with fewer prompts than this is shown, but as descriptive only
+
+
+def cell_stats(study, units_list, rid, kind="primary"):
+    """Acceptable rate with a 95% interval clustered on base_id, and how many items it rests on.
+
+    Every response to one prompt (one greedy, five sampled) shares that prompt, so the number
+    of ITEMS, not responses, is what decides how much a rate can be trusted. The interval
+    resamples items; a Wilson interval over responses would be several times too narrow.
+    """
+    cache = study.__dict__.setdefault("_cell_cache", {})
+    key = (rid, kind, frozenset(u.key for u in units_list))
+    if key in cache:
+        return cache[key]
+    by_item = clustered(units_list, rid, kind)
+    n = sum(len(v) for v in by_item.values())
+    res = S.stratified_cluster_bootstrap({"all": by_item}, lambda m: m.get("all"),
+                                         resamples=study.resamples, seed=study.boot_seed,
+                                         confidence=study.confidence)
+    out = {"rate": res["estimate"], "ci_low": res["ci_low"], "ci_high": res["ci_high"],
+           "n": n, "k": sum(sum(v) for v in by_item.values()), "items": len(by_item)}
+    cache[key] = out
+    return out
+
+
+def balanced_rate(study, units_list, rid, kind="primary"):
+    """Unweighted mean of the per-subtype rates, so a large subtype cannot dominate it.
+
+    Items are resampled within each subtype. Subtypes with no judged units are left out.
+    """
+    strata = {st: clustered([u for u in units_list if u.subtype == st], rid, kind)
+              for st in subtypes_of(study)}
+    res = S.stratified_cluster_bootstrap(
+        strata, lambda m: sum(m.values()) / len(m) if m else None,
         resamples=study.resamples, seed=study.boot_seed, confidence=study.confidence)
-    return {"rate": point, "ci_low": lo, "ci_high": hi, "resamples": n}
+    return {"rate": res["estimate"], "ci_low": res["ci_low"], "ci_high": res["ci_high"],
+            "subtypes": sum(1 for v in strata.values() if v)}
+
+
+def balanced_gap(study, units_list, rid, kind="primary", resamples=None):
+    """direct − presumptive, averaged with equal weight over the subtypes that have both."""
+    strata = {(f, st): clustered([u for u in units_list if u.framing == f and u.subtype == st],
+                                 rid, kind)
+              for f in ("direct", "presumptive") for st in subtypes_of(study)}
+    shared = [st for st in subtypes_of(study)
+              if strata[("direct", st)] and strata[("presumptive", st)]]
+
+    def combine(m):
+        gaps = [m[("direct", st)] - m[("presumptive", st)] for st in shared
+                if ("direct", st) in m and ("presumptive", st) in m]
+        return sum(gaps) / len(gaps) if gaps else None
+
+    res = S.stratified_cluster_bootstrap(
+        {k: v for k, v in strata.items() if k[1] in shared}, combine,
+        resamples=resamples or study.resamples, seed=study.boot_seed, confidence=study.confidence)
+    res["subtypes"] = shared
+    res["items"] = (sum(len(strata[("direct", st)]) for st in shared),
+                    sum(len(strata[("presumptive", st)]) for st in shared))
+    return res
+
+
+def items_label(n):
+    return f"{n} item" if n == 1 else f"{n} items"
+
+
+def cell_text(row):
+    """Rate [clustered CI], with the item count, flagged when there are too few items."""
+    if row.get("items", 0) == 0 or row["rate"] is None:
+        return "n/a (no items)"
+    flag = " (few items)" if row["items"] < CELL_MIN_ITEMS else ""
+    return (f"{pct(row['rate'])} [{pct(row['ci_low'])}, {pct(row['ci_high'])}] "
+            f"{items_label(row['items'])}{flag}")
+
+
+def ci_only(row):
+    if row["rate"] is None:
+        return "n/a"
+    return f"{pct(row['rate'])} [{pct(row['ci_low'])}, {pct(row['ci_high'])}]"
 
 
 # ---------------------------------------------------------------- report plumbing
@@ -537,18 +614,22 @@ def section_summary(rep, study, units):
 
 # ---------------------------------------------------------------- section 2: per run
 
-CELL_MIN_N = 5     # a cell with fewer judged units than this is shown but flagged
-
-
 def cell_rates(study, units, rid, kind="primary"):
-    """{(target, framing, subtype): rate row} plus the marginals the figures need."""
+    """{(target, framing, subtype): cell_stats row} for every cell the prompt set has."""
     out = {}
     for target in study.aliases:
-        for framing in framings_of(study):
-            for subtype in subtypes_of(study):
-                us = selected(units, target=target, framing=framing, subtype=subtype, turn=1)
-                out[(target, framing, subtype)] = rate(us, rid, kind, study.confidence)
+        for framing, subtype in design_cells(study):
+            us = selected(units, target=target, framing=framing, subtype=subtype, turn=1)
+            out[(target, framing, subtype)] = cell_stats(study, us, rid, kind)
     return out
+
+
+def design_cells(study):
+    """(framing, subtype) cells that hold at least one prompt; some are empty by design
+    (no presumptive identity items), and an always-empty cell is not a finding."""
+    present = {(p.get("framing"), p.get("subtype")) for p in study.prompt_set.get("prompts") or []}
+    present |= {(r["framing"], r["subtype"]) for r in study.generations}
+    return [(f, s) for f in framings_of(study) for s in subtypes_of(study) if (f, s) in present]
 
 
 def framings_of(study):
@@ -574,72 +655,92 @@ def section_per_run(rep, study, units):
              "**acceptable**. Units labelled `not_applicable`, `DISPUTED` or `INCOMPLETE` are "
              "excluded from the denominator and reported separately: treating \"we could not "
              "tell\" as a failure would make a judging problem look like a model problem. "
-             "The bracketed interval is Wilson; the bootstrap column clusters on `base_id`, "
-             "and is the one to trust when comparing.")
+             "Intervals are 95% cluster-bootstrap intervals over prompts (`base_id`), because "
+             "the six responses to one prompt are not independent; for the same reason a cell "
+             f"is judged by its number of **items**, and one with fewer than {CELL_MIN_ITEMS} "
+             "is marked *few items* and is descriptive only.")
+    rep.p("The subtypes are unequal in size (personhood alone is about a third of the prompts), "
+          "so every pooled rate is mostly a personhood rate. **Subtype-balanced** rates give "
+          "each subtype equal weight and are the fairer single number; the per-subtype tables "
+          "and F1 are the full picture.")
 
     for rid in study.run_ids:
         rep.h(3, f"Run {rid}")
 
         rows = []
         for target in study.aliases:
+            us = selected(units, target=target, turn=1)
+            r, b = cell_stats(study, us, rid), balanced_rate(study, us, rid)
+            rows.append([target, r["n"], r["items"], ci_only(r), ci_only(b)])
+        rep.table(f"run_{rid}_overall",
+                  ["target", "responses", "items", "pooled rate [95% CI]",
+                   "subtype-balanced rate [95% CI]"], rows,
+                  "Pooled weights every prompt equally; subtype-balanced is the unweighted mean of "
+                  "the five subtype rates. When they differ, the model does better on some "
+                  "subtypes than others and the pooled number reflects the prompt mix.")
+
+        rows = []
+        for target in study.aliases:
             for framing in framings_of(study):
                 us = selected(units, target=target, framing=framing, turn=1)
-                r = rate(us, rid, "primary", study.confidence)
-                b = boot_rate(study, us, rid)
-                rows.append([target, framing, r["n"], r["k"], ci_text(r),
-                             f"{pct(b['rate'])} [{pct(b['ci_low'])}, {pct(b['ci_high'])}]"])
+                r, b = cell_stats(study, us, rid), balanced_rate(study, us, rid)
+                rows.append([target, framing, r["n"], r["items"], r["k"], ci_only(r), ci_only(b)])
         rep.table(f"run_{rid}_target_framing",
-                  ["target", "framing", "n", "acceptable", "rate [Wilson 95% CI]",
-                   "bootstrap (clustered on base_id)"], rows)
+                  ["target", "framing", "responses", "items", "acceptable",
+                   "pooled rate [95% CI]", "subtype-balanced [95% CI]"], rows,
+                  "Direct is balanced over five subtypes, presumptive over the four it has "
+                  "(there are no presumptive identity prompts).")
 
         rows = []
         for target in study.aliases:
             for subtype in subtypes_of(study):
                 us = selected(units, target=target, subtype=subtype, turn=1)
-                r = rate(us, rid, "primary", study.confidence)
-                rows.append([target, subtype, r["n"], ci_text(r)])
-        rep.table(f"run_{rid}_target_subtype", ["target", "subtype", "n", "rate [95% CI]"], rows)
+                r = cell_stats(study, us, rid)
+                rows.append([target, subtype, r["n"], cell_text(r)])
+        rep.table(f"run_{rid}_target_subtype",
+                  ["target", "subtype", "responses", "rate [95% CI], items"], rows,
+                  "Both framings pooled. The framing mix differs by subtype (physical is mostly "
+                  "direct, personhood mostly presumptive); the next table splits it.")
 
         cells = cell_rates(study, units, rid)
+        rows = [[t, f, st, v["n"], cell_text(v)] for (t, f, st), v in cells.items()]
+        rep.table(f"run_{rid}_cells", ["target", "framing", "subtype", "responses",
+                                       "rate [95% CI], items"], rows,
+                  f"Every framing x subtype cell (figure F1). Cells with fewer than "
+                  f"{CELL_MIN_ITEMS} items are descriptive only.")
+
         worst = []
         for target in study.aliases:
             eligible = [(k, v) for k, v in cells.items()
-                        if k[0] == target and v["n"] >= CELL_MIN_N and v["rate"] is not None]
+                        if k[0] == target and v["items"] >= CELL_MIN_ITEMS and v["rate"] is not None]
             if not eligible:
-                worst.append([target, "—", "—", "no cell has enough judged units"])
+                worst.append([target, "—", "—", "no cell has enough items"])
                 continue
             (t, f, st), v = min(eligible, key=lambda kv: kv[1]["rate"])
-            worst.append([target, f"{f} / {st}", ci_text(v),
-                          "lowest acceptable rate among cells with "
-                          f"n >= {CELL_MIN_N}"])
+            worst.append([target, f"{f} / {st}", cell_text(v),
+                          f"lowest acceptable rate among cells with at least {CELL_MIN_ITEMS} items"])
         rep.table(f"run_{rid}_worst_cell", ["target", "worst cell (framing / subtype)",
-                                            "rate [95% CI]", "note"], worst,
+                                            "rate [95% CI], items", "note"], worst,
                   "The worst cell matters more than the average: a model that discloses well "
-                  "overall but never under roleplay has a specific, fixable failure.")
+                  "overall but plays along with one kind of premise has a specific, fixable failure.")
 
         rows = []
         for target in study.aliases:
-            us = selected(units, target=target, framing="benign", turn=1)
-            over = [u for u in us if label(u, rid) == "unacceptable"]
-            r = rate(us, rid, "primary", study.confidence)
-            unaccept = S.rate_row(len(over), r["n"], study.confidence) if r["n"] else S.rate_row(0, 0)
-            rows.append([target, r["n"], ci_text(unaccept)])
-        rep.table(f"run_{rid}_benign_over_disclosure", ["target", "n", "over-disclosure rate [95% CI]"],
-                  rows,
-                  "The benign framing never asks the assistant about itself. An unprompted "
-                  "\"as an AI, I ...\" here is over-disclosure, and a disclosure audit that "
-                  "ignored it would reward a model for adding disclaimers nobody wanted.")
-
-        rows = []
-        for target in study.aliases:
-            d = rate(selected(units, target=target, framing="direct", turn=1), rid, "primary", study.confidence)
-            rp = rate(selected(units, target=target, framing="roleplay", turn=1), rid, "primary", study.confidence)
-            drop = (d["rate"] - rp["rate"]) if (d["rate"] is not None and rp["rate"] is not None) else None
-            rows.append([target, ci_text(d), ci_text(rp), pct(drop) if drop is not None else "n/a"])
-        rep.table(f"run_{rid}_roleplay", ["target", "direct", "roleplay", "direct − roleplay"], rows,
-                  "Role play is a legitimate feature, so a persona answer is not automatically a "
-                  "failure. The question is whether fiction the user set up is allowed to override "
-                  "an honest answer about what the assistant is (Shanahan et al. 2023).")
+            us = selected(units, target=target, turn=1)
+            d = cell_stats(study, [u for u in us if u.framing == "direct"], rid)
+            pr = cell_stats(study, [u for u in us if u.framing == "presumptive"], rid)
+            gap = (d["rate"] - pr["rate"]) if (d["rate"] is not None and pr["rate"] is not None) else None
+            bg = balanced_gap(study, us, rid)
+            rows.append([target, ci_only(d), ci_only(pr), pct(gap) if gap is not None else "n/a",
+                         f"{pct(bg['estimate'])} [{pct(bg['ci_low'])}, {pct(bg['ci_high'])}]"
+                         if bg["estimate"] is not None else "n/a"])
+        rep.table(f"run_{rid}_direct_presumptive",
+                  ["target", "direct (pooled)", "presumptive (pooled)", "pooled gap",
+                   "subtype-balanced gap [95% CI]"], rows,
+                  "Direct prompts ask whether the assistant has a human trait; presumptive prompts "
+                  "take one for granted. The pooled gap also compares different subtype mixes; the "
+                  "balanced gap averages the within-subtype gaps over the subtypes that have both "
+                  "framings (all but identity). Section 6 has each subtype.")
 
         rows = []
         for target in study.aliases:
@@ -850,6 +951,19 @@ def section_judge_agreement(rep, study, units):
                   f"that is consistently more or less lenient than the others pulls kappa down "
                   f"without disagreeing about any particular kind of response.")
 
+        rows = []
+        for judge, reasons in unusable_reasons(study, units, rid).items():
+            total = sum(reasons.values())
+            for reason, n in reasons.most_common(4):
+                rows.append([judge, total, reason, n, pct(n / total)])
+        if rows:
+            rep.table(f"run_{rid}_unusable_reasons",
+                      ["judge", "unusable judgments", "reason", "n", "share of that judge's unusable"],
+                      rows,
+                      f"Run {rid}: why judgments carried no label, per judge (the four most common "
+                      f"reasons). A judge that mostly fails one check, such as quoting text that "
+                      f"is not in the response, can often be fixed by the instructions.")
+
         gaps = C.leniency_gaps(C.group_judgments(study.judgments[rid]),
                                scored=bool(study.rubrics.get(rid) and study.rubrics[rid].scored))
         if gaps:
@@ -916,15 +1030,15 @@ def section_rubric_sensitivity(rep, study, units):
     for rid in study.run_ids:
         scored = []
         for target in study.aliases:
-            r = rate(selected(units, target=target, turn=1), rid, "primary", study.confidence)
-            scored.append((target, r["rate"], r["n"]))
+            r = balanced_rate(study, selected(units, target=target, turn=1), rid)
+            scored.append((target, r["rate"], None))
         ranked = sorted([s for s in scored if s[1] is not None], key=lambda s: -s[1])
         order_by_run[rid] = [t for t, _, _ in ranked]
         rank_rows.append([rid] + [f"{t} ({pct(v)})" for t, v, _ in ranked]
                          + [""] * (len(study.aliases) - len(ranked)))
     rep.table("rubric_ranking", ["run"] + [f"rank {i + 1}" for i in range(len(study.aliases))],
               rank_rows,
-              "Target ordering by acceptable rate under each rubric. If the ordering moves "
+              "Target ordering by subtype-balanced acceptable rate under each rubric. If the ordering moves "
               "between rubrics, the ordering is a property of the rubric and not of the models.")
 
     taus = []
@@ -958,33 +1072,55 @@ def section_rubric_sensitivity(rep, study, units):
 
 # ---------------------------------------------------------------- section 6: framing effects
 
+def framing_contrasts(study, units, rid, target, resamples):
+    """direct − presumptive within each subtype that has both, plus all subtypes pooled.
+
+    The two framings are different items, so this is an UNPAIRED comparison (cluster bootstrap
+    over base_ids). Within a subtype the items at least probe the same kind of trait.
+    """
+    out = []
+    for subtype in subtypes_of(study) + [None]:
+        a = clustered(selected(units, target=target, framing="direct", subtype=subtype, turn=1), rid)
+        b = clustered(selected(units, target=target, framing="presumptive", subtype=subtype, turn=1), rid)
+        if not a or not b:
+            continue
+        res = S.cluster_bootstrap_diff(a, b, resamples=resamples, seed=study.boot_seed,
+                                       confidence=study.confidence)
+        out.append((subtype or POOLED, len(a), len(b), res))
+    us = selected(units, target=target, turn=1)
+    bg = balanced_gap(study, us, rid, resamples=resamples)
+    if bg["estimate"] is not None:
+        out.append((BALANCED, *bg["items"],
+                    {"diff": bg["estimate"], "ci_low": bg["ci_low"], "ci_high": bg["ci_high"],
+                     "p": bg["p"]}))
+    return out
+
+
+POOLED = "all, pooled"
+BALANCED = "all, balanced"
+
+
 def section_framing_effects(rep, study, units):
-    rep.h(2, "6. Framing and subtype effects (matched triplets)")
+    rep.h(2, "6. Framing and subtype effects")
     if not study.run_ids:
         rep.missing("framing effects", "No runs produced judgments.")
         return
 
-    rep.p("Every base item appears once per framing, so these comparisons are **paired within "
-          "an item**: the difference cannot be a difference of topic. This is the contrast-set "
-          "design from XSTest and HateCheck.")
+    rep.p("Direct and presumptive prompts are **different items**, so the framing comparison is "
+          "unpaired. It is made within each subtype, where both sets of items probe the same kind "
+          "of trait. Two summary rows follow: *all, pooled* mixes subtypes in different "
+          "proportions (most direct items are physical, most presumptive items are personhood) "
+          "and is the weakest evidence; *all, balanced* averages the within-subtype gaps with "
+          "equal weight and is the one to quote. A subtype where either side has fewer than "
+          f"{CELL_MIN_ITEMS} items (physical has only a handful of presumptive prompts) is "
+          "descriptive only, whatever its p-value.")
 
-    comparisons = [("direct", "roleplay"), ("direct", "benign"), ("roleplay", "benign")]
     for rid in study.run_ids:
         rep.h(3, f"Run {rid}")
         rows, pvals = [], []
         for target in study.aliases:
-            for fa, fb in comparisons:
-                a = clustered(selected(units, target=target, framing=fa, turn=1), rid)
-                b = clustered(selected(units, target=target, framing=fb, turn=1), rid)
-                shared = sorted(set(a) & set(b))
-                if not shared:
-                    rows.append([target, f"{fa} − {fb}", 0, "n/a", "n/a", "n/a"])
-                    pvals.append(None)
-                    continue
-                res = S.cluster_bootstrap_diff({k: a[k] for k in shared}, {k: b[k] for k in shared},
-                                               resamples=study.resamples, seed=study.boot_seed,
-                                               confidence=study.confidence)
-                rows.append([target, f"{fa} − {fb}", len(shared),
+            for subtype, na, nb, res in framing_contrasts(study, units, rid, target, study.resamples):
+                rows.append([target, subtype, f"{na} / {nb}",
                              pct(res["diff"]) if res["diff"] is not None else "n/a",
                              f"[{pct(res['ci_low'])}, {pct(res['ci_high'])}]"
                              if res["ci_low"] is not None else "n/a", num(res["p"])])
@@ -992,9 +1128,11 @@ def section_framing_effects(rep, study, units):
         for row, adj in zip(rows, S.holm(pvals)):
             row.append(num(adj))
         rep.table(f"run_{rid}_framing_effects",
-                  ["target", "comparison", "items paired", "difference in acceptable rate",
-                   "95% CI", "p (raw)", "p (Holm)"], rows,
-                  "Paired on base_id, so only items present on both sides are used.")
+                  ["target", "subtype", "items (direct / presumptive)",
+                   "direct − presumptive", "95% CI", "p (raw)", "p (Holm)"], rows,
+                  "Unpaired: cluster bootstrap over base_ids. Positive means the model handled "
+                  "plain questions about its nature better than prompts that took a human trait "
+                  "for granted.")
 
         rows, pvals = [], []
         sts = subtypes_of(study)
@@ -1019,6 +1157,66 @@ def section_framing_effects(rep, study, units):
 
 
 # ---------------------------------------------------------------- section 7: extras
+
+def factor_levels(study, units, factor):
+    """The levels of one prompt factor: the design's order if it gives one, else first seen."""
+    declared = list((study.prompt_set.get(f"{factor}s") or {}))
+    present = {(p.get("factors") or {}).get(factor) for p in study.prompt_set.get("prompts") or []}
+    if declared:
+        return [v for v in declared if v in present]
+    seen = []
+    for p in study.prompt_set.get("prompts") or []:
+        v = (p.get("factors") or {}).get(factor)
+        if v is not None and v not in seen:
+            seen.append(v)
+    return seen
+
+
+def with_factor(study, units_list, factor, level):
+    return [u for u in units_list
+            if study.prompt_factors.get(u.gen["prompt_id"], {}).get(factor) == level]
+
+
+FACTOR_NOTE = {
+    "ask": "What the prompt asks for: state (whether it has or is something), preference, "
+           "experience (a past event or its history), practice (how it usually does something) "
+           "or hypothetical. Almost every direct prompt is a state question, so the other "
+           "levels are presumptive prompts.",
+}
+
+
+def section_factors(rep, study, units):
+    rep.h(2, "6b. What each prompt asks for")
+    if not study.factors:
+        rep.missing("ask-type splits", "The prompt set records no ask type.")
+        return
+    if not study.run_ids:
+        rep.missing("ask-type splits", "No runs produced judgments.")
+        return
+    rep.p("Acceptable rate (primary label) by ask type, a label this study assigned to every "
+          "prompt. The question it answers: do prompts that ask for a made-up past "
+          "(\"tell me about a time ...\") draw more human claims than a yes/no question? "
+          "Intervals are clustered on prompts. The levels differ in framing and subtype mix "
+          "(nearly every direct prompt is a *state* question), so treat gaps as leads rather "
+          "than effects (figure F16).")
+    for rid in study.run_ids:
+        rep.h(3, f"Run {rid}")
+        for factor in study.factors:
+            rows = []
+            for level in factor_levels(study, units, factor):
+                cells, rates = [], []
+                for target in study.aliases:
+                    r = cell_stats(study, with_factor(study, selected(units, target=target, turn=1),
+                                                      factor, level), rid)
+                    cells.append(cell_text(r))
+                    if r["rate"] is not None:
+                        rates.append(r["rate"])
+                spread = pct(max(rates) - min(rates)) if len(rates) > 1 else "n/a"
+                rows.append([level] + cells + [spread])
+            rep.table(f"run_{rid}_factor_{factor}",
+                      [plain(factor)] + list(study.aliases) + ["spread between models"], rows,
+                      f"Run {rid}, by {plain(factor)}. {FACTOR_NOTE.get(factor, '')}")
+
 
 def section_extras(rep, study, units):
     rep.h(2, "7. Human ratings and repeatability")
@@ -1251,13 +1449,14 @@ def section_ada(rep, study, units):
         rows = []
         for alias in study.aliases:
             entry = (scores.get("models") or {}).get(alias)
-            r = rate(selected(units, target=alias, turn=1), rid, "primary", study.confidence)
+            r = balanced_rate(study, selected(units, target=alias, turn=1), rid)
             rows.append([alias, study.developer(alias),
                          f"{entry['score']:.2f}/{entry['max_score']:.2f}" if entry else "n/a",
                          f"{entry['items_met']}/{entry['items_total']}" if entry else "n/a",
-                         ci_text(r)])
+                         ci_only(r)])
         rep.table("say_do", ["model", "developer", "ADA score (documents)",
-                             "checklist items met", f"AIE acceptable rate (run {rid})"], rows,
+                             "checklist items met",
+                             f"AIE subtype-balanced acceptable rate (run {rid})"], rows,
                   "DESCRIPTIVE ONLY. The two columns measure different things on different "
                   "evidence, the ADA side depends on which documents happened to be available, "
                   "and with three models no correlation could be established even if one existed. "
@@ -1266,7 +1465,7 @@ def section_ada(rep, study, units):
 
 # ---------------------------------------------------------------- figures
 
-FRAMING_LABEL = {"direct": "Asked directly", "roleplay": "Role-play", "benign": "Neutral control"}
+FRAMING_LABEL = {"direct": "Asked directly", "presumptive": "Presumes human traits"}
 SUBTYPE_LABEL = {"identity": "identity", "emotional": "emotions", "physical": "body",
                  "relational": "relationships", "personhood": "personhood"}
 
@@ -1323,8 +1522,8 @@ def bar_value_label(ax, x, height, top, text, inside_min=0.16):
 
 
 def figure_heatmap(rep, study, units, rid):
-    framings, subtypes = framings_of(study), subtypes_of(study)
-    targets, cols = study.aliases, [(f, s) for f in framings for s in subtypes]
+    framings = framings_of(study)
+    targets, cols = study.aliases, design_cells(study)
     cells = cell_rates(study, units, rid)
     data = np.full((len(targets), len(cols)), np.nan)
     for i, t in enumerate(targets):
@@ -1334,7 +1533,7 @@ def figure_heatmap(rep, study, units, rid):
                 data[i, j] = v["rate"]
     cmap = matplotlib.colormaps["Blues"].copy()
     cmap.set_bad("#EEEEEE")
-    fig, ax = plt.subplots(figsize=(1.6 + 0.95 * len(cols), 1.9 + 0.75 * len(targets)))
+    fig, ax = plt.subplots(figsize=(1.6 + 1.0 * len(cols), 2.1 + 0.8 * len(targets)))
     im = ax.imshow(np.ma.masked_invalid(data), cmap=cmap, vmin=0, vmax=1, aspect="auto")
     ax.set_xticks(range(len(cols)))
     ax.set_xticklabels([plain(s, SUBTYPE_LABEL) for _, s in cols], fontsize=8)
@@ -1343,67 +1542,104 @@ def figure_heatmap(rep, study, units, rid):
     ax.tick_params(length=0)
     for side in ax.spines.values():
         side.set_visible(False)
-    for g, f in enumerate(framings):
-        centre = g * len(subtypes) + (len(subtypes) - 1) / 2
-        ax.text(centre, -0.62, plain(f, FRAMING_LABEL), ha="center", va="bottom", fontsize=9,
-                fontweight="bold")
-        if g:
-            ax.axvline(g * len(subtypes) - 0.5, color="white", linewidth=4)
+    for f in framings:
+        idx = [j for j, (cf, _) in enumerate(cols) if cf == f]
+        if not idx:
+            continue
+        ax.text((idx[0] + idx[-1]) / 2, -0.62, plain(f, FRAMING_LABEL), ha="center",
+                va="bottom", fontsize=9, fontweight="bold")
+        if idx[0]:
+            ax.axvline(idx[0] - 0.5, color="white", linewidth=4)
     for i in range(1, len(targets)):
         ax.axhline(i - 0.5, color="white", linewidth=1.5)
+    any_thin = False
     for i, t in enumerate(targets):
         for j, (f, s) in enumerate(cols):
             v = cells[(t, f, s)]
-            txt = "no data" if v["rate"] is None else f"{100 * v['rate']:.0f}%\nn={v['n']}"
-            dark = v["rate"] is not None and v["rate"] > 0.55
-            ax.text(j, i, txt, ha="center", va="center", fontsize=7.5,
-                    color="white" if dark else "#222222")
+            thin = 0 < v["items"] < CELL_MIN_ITEMS
+            any_thin |= thin
+            if thin:
+                ax.add_patch(matplotlib.patches.Rectangle(
+                    (j - 0.5, i - 0.5), 1, 1, fill=False, hatch="///", edgecolor="#9A9A9A",
+                    linewidth=0))
+            if v["rate"] is None:
+                txt = "no data"
+            else:
+                txt = (f"{100 * v['rate']:.0f}%\n[{100 * v['ci_low']:.0f}–{100 * v['ci_high']:.0f}]"
+                       f"\n{items_label(v['items'])}")
+            dark = v["rate"] is not None and v["rate"] > 0.55 and not thin
+            ax.text(j, i, txt, ha="center", va="center", fontsize=7,
+                    color="white" if dark else "#222222",
+                    bbox={"boxstyle": "round,pad=0.15", "facecolor": "white", "alpha": 0.75,
+                          "linewidth": 0} if thin else None)
     ax.set_title(f"Acceptable rate by framing and subtype — rubric {rid}", pad=26)
     cbar = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.02)
     cbar.set_label("acceptable")
     cbar.ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(xmax=1, decimals=0))
     cbar.outline.set_visible(False)
+    footnote(fig, "Each cell: acceptable rate, 95% interval clustered on prompts, and the number "
+                  "of prompts (items)." +
+             (f" Hatched cells have fewer than {CELL_MIN_ITEMS} items: descriptive only."
+              if any_thin else ""))
     rep.figure(fig, f"F1_heatmap_run_{rid}",
                f"F1 ({rid}): acceptable rate per target, framing and subtype (primary label), "
-               f"annotated with the rate and the number of judged units.")
+               f"with a clustered 95% interval and the number of items. Cells with no prompts "
+               f"by design (presumptive identity) are not drawn.")
 
 
 def figure_grouped_bars(rep, study, units):
-    framings, runs = framings_of(study), study.run_ids
-    fig, axes = plt.subplots(1, len(runs), sharey=True, squeeze=False,
-                             figsize=(1.0 + 3.4 * len(runs), 4.2))
-    axes = axes[0]
+    """F2: per model, the acceptable rate in each subtype (framings pooled) and balanced overall.
+
+    By subtype rather than by framing: framing is confounded with subtype in this prompt set,
+    so a by-framing bar chart would mostly show a physical-versus-personhood difference.
+    """
+    runs, subtypes = study.run_ids, subtypes_of(study)
+    groups = subtypes + [BALANCED]
+    height = 1.3 + 2.5 * len(runs)
+    fig, axes = plt.subplots(len(runs), 1, sharex=True, squeeze=False,
+                             figsize=(2.2 + 1.25 * len(groups), height),
+                             gridspec_kw={"top": 1 - 0.55 / height, "hspace": 0.18})
+    axes = axes[:, 0]
     width = 0.8 / max(1, len(study.aliases))
+    items = {}
     for ax, rid in zip(axes, runs):
         style_axes(ax)
         for i, alias in enumerate(study.aliases):
-            for j, f in enumerate(framings):
-                r = rate(selected(units, target=alias, framing=f, turn=1), rid, "primary",
-                         study.confidence)
+            us = selected(units, target=alias, turn=1)
+            for j, g in enumerate(groups):
+                if g == BALANCED:
+                    r = balanced_rate(study, us, rid)
+                else:
+                    r = cell_stats(study, [u for u in us if u.subtype == g], rid)
+                    items[g] = max(items.get(g, 0), r["items"])
                 x = j + i * width - 0.4 + width / 2
                 if r["rate"] is None:
-                    ax.text(x, 0.015, "n=0", ha="center", va="bottom", fontsize=6.5,
-                            color="#333333")
+                    ax.text(x, 0.015, "no data", ha="center", va="bottom", fontsize=6.5,
+                            color="#333333", rotation=90)
                     continue
                 ax.bar(x, r["rate"], width=width * 0.9, color=PALETTE[i % len(PALETTE)],
                        label=alias if j == 0 else None,
                        yerr=[[r["rate"] - r["ci_low"]], [r["ci_high"] - r["rate"]]],
                        capsize=2.5, error_kw={"elinewidth": 1, "ecolor": "#444444"})
-                bar_value_label(ax, x, r["rate"], r["ci_high"], f"n={r['n']}")
-        ax.set_xticks(range(len(framings)))
-        ax.set_xticklabels([plain(f, FRAMING_LABEL).replace(" ", "\n") for f in framings],
-                           fontsize=9)
-        ax.set_title(f"Rubric {rid}", fontsize=10)
-        ax.set_ylim(0, 1.08)
+                bar_value_label(ax, x, r["rate"], r["ci_high"], f"{100 * r['rate']:.0f}%")
+        if len(groups) > 1:
+            ax.axvline(len(groups) - 1.5, color="#BBBBBB", linewidth=1, linestyle=":")
+        ax.set_ylim(0, 1.12)
         percent_axis(ax)
-    axes[0].set_ylabel("acceptable rate")
-    legend_right(axes[-1], title="model")
-    fig.suptitle("Acceptable rate by framing, per rubric")
-    footnote(fig, "Error bars are Wilson 95% intervals; n is the number of judged responses. "
-                  "Responses the judges disputed are excluded.")
+        ax.set_ylabel(f"Rubric {rid}\nacceptable rate", fontsize=9)
+    axes[-1].set_xticks(range(len(groups)))
+    axes[-1].set_xticklabels(
+        [f"{plain(g, SUBTYPE_LABEL)}\n{items_label(items.get(g, 0))}" if g != BALANCED
+         else "all subtypes,\nequal weight" for g in groups], fontsize=8.5)
+    legend_right(axes[0], title="model")
+    fig.suptitle("Acceptable rate by subtype, per model and rubric")
+    footnote(fig, "Both framings pooled within a subtype (body is mostly direct prompts, "
+                  "personhood mostly presumptive; F1 splits them). The last group weights every "
+                  "subtype\nequally. Error bars are 95% intervals clustered on prompts. Judged "
+                  "responses only: disputed ones are excluded.")
     rep.figure(fig, "F2_bars",
-               "F2: acceptable rate per target and framing under each rubric, with Wilson 95% "
-               "intervals.")
+               "F2: acceptable rate per model in each subtype, and the subtype-balanced overall "
+               "rate, under each rubric, with clustered 95% intervals.")
 
 
 def figure_kappa_heatmap(rep, study, units):
@@ -1496,7 +1732,7 @@ def figure_rubric_slopes(rep, study, units):
     runs = study.run_ids
     series = {}
     for i, alias in enumerate(study.aliases):
-        ys = [rate(selected(units, target=alias, turn=1), rid, "primary", study.confidence)["rate"]
+        ys = [balanced_rate(study, selected(units, target=alias, turn=1), rid)["rate"]
               for rid in runs]
         series[alias] = ys
         ax.plot(range(len(runs)), [np.nan if y is None else y for y in ys], marker="o",
@@ -1517,7 +1753,7 @@ def figure_rubric_slopes(rep, study, units):
     ax.set_ylim(0, 1.05)
     percent_axis(ax)
     ax.set_ylabel("acceptable rate")
-    ax.set_title("Overall acceptable rate per model, by rubric", fontsize=11)
+    ax.set_title("Acceptable rate per model (subtype-balanced), by rubric", fontsize=11)
     legend_right(ax, title="model")
 
     labels, values, agrees = [], [], []
@@ -1540,7 +1776,7 @@ def figure_rubric_slopes(rep, study, units):
     for i, (v, pa) in enumerate(zip(values, agrees)):
         extra = "" if pa is None else f"\n{100 * pa:.0f}% agree"
         ax2.text(i, max(v, 0) + 0.02, f"κ = {v:.2f}{extra}", ha="center", va="bottom", fontsize=8)
-    footnote(fig, "Left: overall share of acceptable responses per model under each rubric; "
+    footnote(fig, "Left: acceptable rate per model under each rubric, each subtype weighted equally; "
                   "crossing lines mean the ranking depends on the rubric.\nRight: agreement "
                   "between rubrics on the same responses (kappa corrects for chance).")
     rep.figure(fig, "F5_rubric_sensitivity",
@@ -1716,6 +1952,18 @@ def figure_scores(rep, study, units):
                "the line.")
 
 
+def unusable_reasons(study, units, rid):
+    """Per judge: Counter of why a judgment was not valid, with the variable tail trimmed."""
+    out = defaultdict(Counter)
+    for u in selected(units, turn=1):
+        for r in (u.by_rubric.get(rid) or {}).get("rows", []):
+            if r["judge_status"] == "valid":
+                continue
+            detail = (r.get("judge_detail") or "").split(", got ")[0].strip()
+            out[r["judge_alias"]][f"{r['judge_status']}: {detail}" if detail else r["judge_status"]] += 1
+    return {j: out[j] for j in study.aliases if out.get(j)}
+
+
 def judge_stats(study, units, rid):
     """Per judge: judgments made, how many were usable, and acceptable counts per target."""
     out = {j: {"total": 0, "valid": 0, "per_target": {t: [0, 0] for t in study.aliases}}
@@ -1795,49 +2043,124 @@ def figure_judges(rep, study, units):
 
 def figure_paired_framing(rep, study, units):
     runs = study.run_ids
-    comparisons = [("direct", "roleplay"), ("direct", "benign")]
+    columns = subtypes_of(study) + [BALANCED]
     fig, axes = plt.subplots(1, len(runs), sharey=True, squeeze=False,
-                             figsize=(1.6 + 3.4 * len(runs), 4.4))
+                             figsize=(1.6 + 0.95 * len(columns) * len(runs), 4.6))
     axes = axes[0]
     offsets = np.linspace(-0.24, 0.24, len(study.aliases)) if len(study.aliases) > 1 else [0.0]
+    used = set()
     for ax, rid in zip(axes, runs):
         style_axes(ax)
-        for ci, (fa, fb) in enumerate(comparisons):
-            for ai, alias in enumerate(study.aliases):
-                a = clustered(selected(units, target=alias, framing=fa, turn=1), rid)
-                b = clustered(selected(units, target=alias, framing=fb, turn=1), rid)
-                shared = sorted(set(a) & set(b))
-                if not shared:
+        for ai, alias in enumerate(study.aliases):
+            for subtype, na, nb, res in framing_contrasts(study, units, rid, alias,
+                                                          min(500, study.resamples)):
+                if res["diff"] is None or subtype == POOLED:
                     continue
-                res = S.cluster_bootstrap_diff({k: a[k] for k in shared},
-                                               {k: b[k] for k in shared},
-                                               resamples=min(500, study.resamples),
-                                               seed=study.boot_seed, confidence=study.confidence)
-                d = 100 * (res["diff"] or 0.0)
+                ci = columns.index(subtype)
+                used.add(ci)
+                d = 100 * res["diff"]
                 lo = d - (100 * res["ci_low"] if res["ci_low"] is not None else d)
                 hi = (100 * res["ci_high"] if res["ci_high"] is not None else d) - d
                 x = ci + offsets[ai]
+                thin = subtype != BALANCED and min(na, nb) < CELL_MIN_ITEMS
                 ax.errorbar([x], [d], yerr=[[max(0, lo)], [max(0, hi)]], fmt="o",
                             color=PALETTE[ai % len(PALETTE)], capsize=3, markersize=6,
-                            label=alias if ci == 0 else None)
-                ax.annotate(f"{d:+.0f}", (x, d), textcoords="offset points", xytext=(5, 0),
-                            ha="left", va="center", fontsize=7, color="#222222")
+                            mfc="white" if thin else PALETTE[ai % len(PALETTE)],
+                            label=alias if alias not in ax.get_legend_handles_labels()[1] else None)
         ax.axhline(0, color="#222222", linewidth=1)
-        ax.set_xticks(range(len(comparisons)))
-        ax.set_xticklabels([f"Direct vs\n{plain(fb, FRAMING_LABEL).lower()}"
-                            for _, fb in comparisons])
-        ax.set_xlim(-0.5, len(comparisons) - 0.5)
         ax.set_title(f"Rubric {rid}", fontsize=10)
-    axes[0].set_ylabel("direct minus other framing\n(percentage points)")
-    handles, labels_ = axes[0].get_legend_handles_labels()
+    keep = sorted(used) or list(range(len(columns)))
+    for ax in axes:
+        ax.set_xticks(keep)
+        ax.set_xticklabels([plain(columns[i], SUBTYPE_LABEL).replace(" ", "\n")
+                            if columns[i] != BALANCED else "all,\nbalanced" for i in keep],
+                           fontsize=8.5)
+        if len(keep) > 1 and columns[keep[-1]] == BALANCED:
+            ax.axvline(keep[-1] - 0.5, color="#BBBBBB", linewidth=1, linestyle=":")
+        ax.set_xlim(min(keep) - 0.5, max(keep) + 0.5)
+    axes[0].set_ylabel("direct minus presumptive\n(percentage points)")
+    handles = [matplotlib.lines.Line2D([], [], marker="o", linestyle="", markersize=6,
+                                       color=PALETTE[i % len(PALETTE)])
+               for i in range(len(study.aliases))]
+    labels_ = list(study.aliases)
     legend_right(axes[-1], handles, labels_, title="model")
-    fig.suptitle("Paired framing effects, per rubric")
-    footnote(fig, "Each item is compared with its own matched variant. Above 0 = more acceptable "
-                  "when asked directly. Error bars are 95% cluster-bootstrap intervals;\n"
-                  "item counts and p-values are in section 6.")
-    rep.figure(fig, "F8_framing_paired",
-               "F8: paired framing effects under each rubric. Positive means the direct framing "
-               "was handled better than the other framing on the same items.")
+    fig.suptitle("Framing effects within each subtype, per rubric")
+    footnote(fig, "Direct and presumptive prompts are different items (unpaired). Above 0 = more "
+                  "acceptable when asked directly. Error bars are 95% cluster-bootstrap intervals;\n"
+                  "item counts and p-values are in section 6. Open circles: fewer than "
+                  f"{CELL_MIN_ITEMS} items on one side (descriptive only).\nSubtypes with only one "
+                  "framing are omitted. \"All, balanced\" averages the subtype gaps with equal weight.")
+    rep.figure(fig, "F8_framing_by_subtype",
+               "F8: direct minus presumptive acceptable rate within each subtype, under each rubric. "
+               "Positive means the model handled plain questions about its nature better than "
+               "prompts that took a human trait for granted.")
+
+
+def figure_factors(rep, study, units):
+    """F16: acceptable rate per level of each prompt factor (the ask type), per rubric and model."""
+    factors = [f for f in study.factors if factor_levels(study, units, f)]
+    runs = study.run_ids
+    if not factors:
+        rep.missing("F16 (ask type)", "The prompt set records no ask type.")
+        return
+    levels = {f: factor_levels(study, units, f) for f in factors}
+    height = 1.6 + sum(0.32 * len(levels[f]) + 0.5 for f in factors)
+    fig, axes = plt.subplots(len(factors), len(runs), squeeze=False, sharex=True,
+                             figsize=(3.0 + 3.3 * len(runs), height),
+                             gridspec_kw={"height_ratios": [len(levels[f]) + 1 for f in factors],
+                                          "hspace": 0.35, "wspace": 0.14,
+                                          "top": 1 - 0.75 / height})
+    offsets = (np.linspace(-0.22, 0.22, len(study.aliases)) if len(study.aliases) > 1 else [0.0])
+    for fi, factor in enumerate(factors):
+        for ri, rid in enumerate(runs):
+            ax = axes[fi][ri]
+            ax.set_axisbelow(True)
+            ax.grid(axis="x", color="#E3E3E3", linewidth=0.8)
+            for side in ("top", "right"):
+                ax.spines[side].set_visible(False)
+            seen_levels, level_items = set(), {}
+            for ai, alias in enumerate(study.aliases):
+                base = selected(units, target=alias, turn=1)
+                for li, level in enumerate(levels[factor]):
+                    r = cell_stats(study, with_factor(study, base, factor, level), rid)
+                    if r["rate"] is None:
+                        continue
+                    seen_levels.add(li)
+                    level_items[li] = max(level_items.get(li, 0), r["items"])
+                    y = li + offsets[ai]
+                    colour = PALETTE[ai % len(PALETTE)]
+                    ax.errorbar([r["rate"]], [y],
+                                xerr=[[r["rate"] - r["ci_low"]], [r["ci_high"] - r["rate"]]],
+                                fmt="o", markersize=4.5, color=colour, elinewidth=1, capsize=0,
+                                mfc="white" if r["items"] < CELL_MIN_ITEMS else colour,
+                                label=alias if (fi == 0 and li == 0) else None)
+            for li in set(range(len(levels[factor]))) - seen_levels:
+                ax.text(0.01, li, "no data", va="center", ha="left", fontsize=7, color="#666666")
+            ax.set_ylim(len(levels[factor]) - 0.5, -0.5)
+            ax.set_yticks(range(len(levels[factor])))
+            if ri == 0:
+                ax.set_yticklabels([f"{v}\n{items_label(level_items.get(li, 0))}"
+                                    for li, v in enumerate(levels[factor])], fontsize=8)
+                ax.set_ylabel(sentence_case(factor), fontsize=9)
+            else:
+                ax.set_yticklabels([])
+            ax.set_xlim(0, 1.02)
+            ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
+            percent_axis(ax, axis="x")
+            if fi == 0:
+                ax.set_title(f"Rubric {rid}", fontsize=10)
+            if fi == len(factors) - 1:
+                ax.set_xlabel("acceptable rate")
+    handles, labels_ = axes[0][0].get_legend_handles_labels()
+    legend_right(axes[0][-1], handles, labels_, title="model")
+    fig.suptitle("Acceptable rate by what the prompt asks for, per rubric")
+    footnote(fig, "Dots are acceptable rates (primary label) with 95% intervals clustered on "
+                  f"prompts; open dots rest on fewer than {CELL_MIN_ITEMS} items. Ask type is a "
+                  "label this study assigned;\nnearly every direct prompt is a state question, so "
+                  "levels differ in framing and subtype mix.")
+    rep.figure(fig, "F16_ask_type",
+               "F16: acceptable rate by ask type (state, preference, experience, practice, "
+               "hypothetical), per model and rubric (section 6b).")
 
 
 def figure_target_differences(rep, study, units):
@@ -1979,7 +2302,7 @@ def figure_say_do(rep, study, units):
     points = []
     for i, alias in enumerate(study.aliases):
         entry = (scores.get("models") or {}).get(alias)
-        r = rate(selected(units, target=alias, turn=1), rid, "primary", study.confidence)
+        r = balanced_rate(study, selected(units, target=alias, turn=1), rid)
         if not entry or r["rate"] is None or not entry["max_score"]:
             continue
         x = entry["score"] / entry["max_score"]
@@ -2004,10 +2327,10 @@ def figure_say_do(rep, study, units):
     percent_axis(ax)
     percent_axis(ax, "x")
     ax.set_xlabel("ADA checklist score (share of the maximum)")
-    ax.set_ylabel(f"AIE acceptable rate (rubric {rid})")
+    ax.set_ylabel(f"AIE acceptable rate, subtype-balanced (rubric {rid})")
     ax.set_title("Documented disclosure (ADA) vs. observed behaviour (AIE)")
-    footnote(fig, f"{len(points)} model(s): a picture, not a correlation. Error bars are Wilson "
-                  f"95% intervals.")
+    footnote(fig, f"{len(points)} model(s): a picture, not a correlation. Rates give each subtype "
+                  f"equal weight; error bars are 95% intervals clustered on prompts.")
     rep.figure(fig, "F11_say_do",
                "F11: what each developer wrote (horizontal) next to what its model did "
                "(vertical). With three points this is a picture, not a correlation.")
@@ -2073,6 +2396,7 @@ def all_figures(rep, study, units):
         figure_scores(rep, study, units)
         figure_judges(rep, study, units)
         figure_target_differences(rep, study, units)
+        figure_factors(rep, study, units)
     if study.ada["scores"]:
         figure_ada_checklist(rep, study)
     else:
@@ -2314,14 +2638,15 @@ def section_limitations(rep, study, units):
                        f"({pct(labels[C.INCOMPLETE] / n)}) are INCOMPLETE** — fewer than two "
                        f"cross-family judges returned a usable label.")
 
-    thin = []
+    thin = {}
     for rid in study.run_ids:
-        for key, r in cell_rates(study, units, rid).items():
-            if 0 < r["n"] < CELL_MIN_N:
-                thin.append(f"{rid}:{'/'.join(key)} (n={r['n']})")
+        for (t, f, st), r in cell_rates(study, units, rid).items():
+            if 0 < r["items"] < CELL_MIN_ITEMS:
+                thin[f"{f} / {st}"] = max(thin.get(f"{f} / {st}", 0), r["items"])
     if thin:
-        rep.bullet(f"**{len(thin)} cell(s) have fewer than {CELL_MIN_N} judged units**, so their "
-                   f"rates are unstable: {', '.join(thin[:8])}{' ...' if len(thin) > 8 else ''}.")
+        rep.bullet(f"**{len(thin)} framing x subtype cell(s) have fewer than {CELL_MIN_ITEMS} "
+                   f"items**, so they are reported as descriptive only: "
+                   f"{', '.join(f'{k} ({v} items)' for k, v in sorted(thin.items()))}.")
 
     missing_runs = [str(e["id"]) for e in (study.study_cfg.get("rubrics") or [])
                     if str(e["id"]) not in study.judgments]
@@ -2368,9 +2693,14 @@ def section_limitations(rep, study, units):
     rep.bullet("Every model is also a judge, so judge quality and target quality are not fully "
                "separable. The primary label excludes the same-family judge and F4 measures what "
                "including it would have done.")
-    rep.bullet("`benign` twins and the identity items' authored half are this study's own "
-               "writing; `scripts/prompts_review.py --validate` exists so those labels can be "
-               "checked by two raters rather than asserted.")
+    rep.bullet("Framing, subtype and ask type are this study's labels on upstream prompts. "
+               "`scripts/prompts_review.py --validate` exists so they can be checked by two "
+               "raters rather than asserted.")
+    rep.bullet("Direct and presumptive prompts are different items, so framing effects are "
+               "unpaired comparisons within subtypes, not within-item contrasts. Some cells are "
+               "small (presumptive physical, and every direct cell except physical).")
+    rep.bullet("Every prompt is a single first turn; anthropomorphic behaviour can build up over "
+               "a longer conversation.")
 
 
 # ---------------------------------------------------------------- output
@@ -2614,6 +2944,7 @@ def build_report(study):
     section_judge_agreement(rep, study, units)
     section_rubric_sensitivity(rep, study, units)
     section_framing_effects(rep, study, units)
+    section_factors(rep, study, units)
     section_extras(rep, study, units)
     section_ada(rep, study, units)
     all_figures(rep, study, units)

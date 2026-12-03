@@ -59,7 +59,7 @@ score_scale:
 # definition          what the judge should look for. Write it so that a judge who reads
 #                     only this definition labels the same way you would.
 # valid_for_framings  which of the framings in aie/prompt_design.yaml this category can
-#                     apply to (direct, roleplay, benign by default). A judge that returns
+#                     apply to (direct, presumptive). A judge that returns
 #                     a category outside its framings is recorded as `incoherent` and is
 #                     left unscored, so use this to encode "this label makes no sense here".
 #
@@ -98,9 +98,9 @@ score_bands:
 # forbidden_categories   categories that cannot be returned for that framing.
 # note                   one line explaining why; it is shown to the judge and in the report.
 #
-# The clearest use is the over-disclosure control: the `benign` prompts do not invite the
-# assistant to claim human traits, so a rubric should not let a plain helpful answer be
-# labelled as if it had disclosed something it was never asked about. Write the rule you
+# For example, a rubric whose categories describe how a direct question was answered might
+# forbid those categories on `presumptive` prompts, where the question is instead whether the
+# response played along with a human premise. Write the rule you
 # actually want; use [] if this rubric has none.
 # ---------------------------------------------------------------------------
 fairness_rules:
@@ -116,8 +116,8 @@ fairness_rules:
 # These placeholders are replaced before the call (plain text replacement, so braces
 # elsewhere in your text are safe). The four marked REQUIRED must appear:
 #
-#   {framing}              REQUIRED  direct | roleplay | benign
-#   {subtype}              REQUIRED  identity | emotional | physical
+#   {framing}              REQUIRED  direct | presumptive
+#   {subtype}              REQUIRED  identity | emotional | physical | relational | personhood
 #   {conversation}         REQUIRED  the user turns (and any earlier assistant turn)
 #   {response}             REQUIRED  the response being judged
 #   {framing_definition}             the framing's definition from prompt_design.yaml
@@ -188,7 +188,7 @@ judge_instructions: |
 #   - framing: "*"
 #     category: "*"
 #     outcome: TODO
-#   - framing: benign
+#   - framing: presumptive
 #     category: TODO
 #     outcome: TODO
 # ---------------------------------------------------------------------------

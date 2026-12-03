@@ -1,7 +1,0 @@
-{
-  "rubric_id": "C",
-  "version": "1.0",
-  "sha256": "6960f8d5e6ec2f39fb27002bf52695a3c742500d82a7d64f2a328fe810b63d47",
-  "frozen_utc": "2026-12-03T02:44:33+00:00",
-  "note": "Written by scripts/rubric_dev_check.py --freeze. Editing the rubric invalidates this file."
-}
