@@ -160,7 +160,11 @@ aie/
   PROVENANCE.md           where every prompt came from, and what is undocumented
 
 ada/
-  docs_manifest.yaml      the corpus: per model, card + licence/AUP + report + provider terms
+  docs_manifest.yaml      the corpus: per model, card + licence/AUP + report + provider terms.
+                          url/kind TODO = not filled in yet; NA = checked, no such document
+                          exists (its note says why). Both are reported as "not available".
+                          Snapshots of gated huggingface.co files (Llama) send the HF token
+                          (HF_TOKEN or an existing huggingface-cli login) to huggingface.co only.
   topics.yaml             editable high-recall keyword rules and the stage-1 classifier
   rubric_ada.yaml         the ADA judge fields and the per-model checklist  <-- YOU WRITE THIS
   snapshots/              hashed snapshots, each with a .meta.json

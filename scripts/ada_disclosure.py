@@ -37,6 +37,7 @@ import random
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -93,15 +94,23 @@ def load_manifest(study, roles_path=None):
 
 def resolve_url(doc, hf_id, revision):
     url = str(doc.get("fetch_url") or doc.get("url") or "")
-    if "TODO" in url:
+    if "TODO" in url or not_applicable(doc):
         return None
     if "{hf_id}" in url and not hf_id:
         return None
     return url.replace("{hf_id}", str(hf_id)).replace("{revision}", str(revision))
 
 
+def not_applicable(doc):
+    """True when the manifest marks a document `NA`: checked and found not to exist for this model."""
+    return any(str(doc.get(f)).strip().upper() == "NA" for f in ("url", "kind"))
+
+
 def unusable(doc):
     """Why a document cannot be read, or None. Reported rather than skipped silently."""
+    if not_applicable(doc):
+        return (f"{doc['key']}: not applicable (marked NA in ada/docs_manifest.yaml; "
+                f"see its note)")
     if doc["resolved_url"] is None:
         if "TODO" in str(doc.get("url")):
             return f"ada/docs_manifest.yaml still has url: TODO for {doc['key']}"
@@ -112,6 +121,20 @@ def unusable(doc):
 
 
 # ---------- snapshots ----------
+
+def hf_token_for(url):
+    """The Hugging Face token for a huggingface.co URL, or None. Never printed or saved."""
+    if urllib.parse.urlparse(url).hostname not in ("huggingface.co", "www.huggingface.co"):
+        return None
+    token = model_clients.hf_token()
+    if token:
+        return token
+    try:
+        from huggingface_hub import get_token  # reads an existing huggingface-cli login
+    except ImportError:
+        return None
+    return get_token()
+
 
 def cmd_snapshot(args):
     study = load_yaml(args.study_config)
@@ -135,6 +158,10 @@ def cmd_snapshot(args):
         try:
             req = urllib.request.Request(d["resolved_url"],
                                          headers={"User-Agent": "llm-disclosure-study/1.0"})
+            token = hf_token_for(d["resolved_url"])
+            if token:
+                # gated repos (Llama) answer 401 without it; not forwarded on redirects
+                req.add_unredirected_header("Authorization", f"Bearer {token}")
             with urllib.request.urlopen(req, timeout=120) as resp:
                 data, headers, final = resp.read(), dict(resp.headers), resp.geturl()
         except (urllib.error.URLError, OSError) as e:
@@ -160,7 +187,8 @@ def cmd_snapshot(args):
     print(f"\n{fetched} fetched, {kept} kept, {skipped} not available.")
     if skipped:
         print("Documents that are not available are reported as such in the ADA findings; "
-              "fill in the TODOs in ada/docs_manifest.yaml to include them.")
+              "fill in any TODOs in ada/docs_manifest.yaml to include them (NA entries "
+              "are deliberately not applicable).")
 
 
 def stated_date(data, kind):

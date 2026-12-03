@@ -760,10 +760,13 @@ class PromptSet(unittest.TestCase):
         self.assertEqual(by_id[(item["base_id"], "benign")]["template_id"], "minimal_edit_authored")
 
     def test_drafts_are_refused_without_allow_draft(self):
-        drafts = [i for i in self.items if i["status"] != "approved"]
-        self.assertTrue(drafts, "the fixture expects at least one draft item")
+        # the real items may all be approved, so make one draft rather than depend on that
+        items = [dict(i) for i in self.items]
+        # the first item of a studied subtype is always among those build() selects
+        first = next(i for i in items if i["subtype"] in self.design["_subtypes"])
+        first["status"] = "draft"
         with self.assertRaises(SystemExit) as cm:
-            self.pb.build(self.design, self.items, allow_draft=False)
+            self.pb.build(self.design, items, allow_draft=False)
         self.assertIn("draft", str(cm.exception))
 
     def test_split_is_by_base_id_and_seeded(self):
@@ -954,7 +957,7 @@ class AdaDisclosure(unittest.TestCase):
         study = load_yaml(STUDY_FIXTURE)
         docs = self.ad.load_manifest(study, ROLES_FIXTURE)
         todo = [d for d in docs if self.ad.unusable(d)]
-        self.assertTrue(todo, "the manifest is expected to have TODO documents until filled in")
+        self.assertTrue(todo, "the manifest is expected to have TODO or NA documents")
         for d in todo:
             self.assertIsInstance(self.ad.unusable(d), str)
 
