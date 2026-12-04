@@ -9,7 +9,7 @@ Conventions
   * Rates come with a Wilson 95% interval, which behaves sensibly at 0% and 100% where the
     usual normal interval does not.
   * Anything compared across prompts ALSO gets a cluster bootstrap over `base_id`, because
-    the three framings of one item are not independent observations.
+    the repeated responses to one prompt are not independent observations.
   * Families of comparisons get a Holm correction, which controls the family-wise error rate
     without assuming independence.
 """

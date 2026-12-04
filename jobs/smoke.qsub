@@ -2,12 +2,13 @@
 #
 # Smoke test, submitted by `scripts/00_setup.sh --smoke`. It is the first thing that really
 # proves the GPU path works, and it is deliberately small: load ONE model (the smallest one
-# the study needs) and check four things that silently break a full run if they are wrong.
+# the study needs) and check the things that silently break a full run if they are wrong.
 #
 #   1. vLLM starts and serves the alias on a compute node
 #   2. a plain chat completion comes back (so the chat template is being applied)
-#   3. a JSON-schema completion comes back and parses (so judging can be constrained)
-#   4. whether this compute node has internet -- recorded, not required. If it does not,
+#   3. a multi-turn completion comes back (the model's own reply is in the history)
+#   4. a JSON-schema completion comes back and parses (so judging can be constrained)
+#   5. whether this compute node has internet -- recorded, not required. If it does not,
 #      everything must already be in HF_HOME, which is why setup downloads on a login node.
 #
 #$ -P  SET_IN_configs_scc_yaml

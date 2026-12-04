@@ -2,7 +2,7 @@
 
     <heading path> [#anchor] [authority: X], paragraph N     (N counts paragraphs/list items under that heading)
 
-Blocks inside worked examples (the Model Spec's good/bad sample conversations) are kept but marked
+Blocks inside worked examples (sample conversations a policy marks good or bad) are kept but marked
 kind="example": they illustrate responses, they are not statements of policy, so they are never used as findings.
 """
 

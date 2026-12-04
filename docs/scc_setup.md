@@ -103,8 +103,8 @@ bash scripts/00_setup.sh --smoke
 #   internet. Polls until it finishes and prints PASS/FAIL with the log path.
 
 # ---- write the rubrics (this is yours to do; see aie/rubrics/rubric.TEMPLATE.yaml) ----
-python scripts/aie_run.py generate --model llama --split dev --study-id dev_tuning   # inside a job
-python scripts/rubric_dev_check.py --rubric A        # all three judges, side by side, DEV only
+scripts/submit_all.sh --dev                          # GPU job: dev responses, judged under A
+python scripts/rubric_dev_check.py --rubric A --study-id <study_id>_dev   # judges side by side
 python scripts/rubric_dev_check.py --rubric A --freeze
 #   ... and for B and C. Test-split runs refuse to use an unfrozen rubric.
 

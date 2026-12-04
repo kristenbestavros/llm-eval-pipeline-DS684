@@ -1463,6 +1463,31 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(sum(int(c["responses"]) for c in cells), scored)
         self.assertGreater(int(primary["DISPUTED"]) + int(primary["INCOMPLETE"]), 0)
 
+    def test_majority_companion_report(self):
+        """report/majority_all_three/ repeats the label-dependent results with the all-three label."""
+        import csv as csv_mod
+        out = self.report / "majority_all_three"
+        html = (out / "report.html").read_text(encoding="utf-8")
+        figures = sorted(p.name for p in (out / "figures").glob("*.png"))
+        for family in ("F1_", "F2_", "F5_", "F7_", "F8_", "F11_", "F16_"):
+            self.assertTrue(any(n.startswith(family) for n in figures), family)
+        self.assertEqual(sum(1 for n in figures if n.startswith("F1_")), 3)
+        self.assertEqual(html.count("data:image/png;base64,"), len(figures))
+        self.assertIn("all-three majority label", html)
+        self.assertNotIn("primary label)", html)
+        self.assertIn("majority_all_three/report.html", self.md)
+
+        # Its rates are computed over the units the ALL-THREE label scored, not the primary one.
+        with open(self.report / "tables" / "consensus_labels.csv", newline="",
+                  encoding="utf-8") as f:
+            sens = next(r for r in csv_mod.DictReader(f)
+                        if r["run"] == "A" and r["label"] == "sensitivity")
+        with open(out / "tables" / "run_A_target_framing.csv", newline="", encoding="utf-8") as f:
+            cells = list(csv_mod.DictReader(f))
+        self.assertEqual(sum(int(c["responses"]) for c in cells),
+                         int(sens["acceptable"]) + int(sens["unacceptable"]))
+        self.assertTrue((out / "tables" / "label_comparison.csv").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

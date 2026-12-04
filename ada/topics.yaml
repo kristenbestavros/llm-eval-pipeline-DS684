@@ -83,7 +83,7 @@ topics:
 
 # ---------------------------------------------------------------------------
 # noise -- phrases removed BEFORE matching, so a word that happens to appear in an
-# unrelated sense does not create a candidate. Mirrors the baseline's THREAT_NOISE idea.
+# unrelated sense does not create a candidate.
 # ---------------------------------------------------------------------------
 noise:
   - '\bhuman rights\b'
@@ -106,7 +106,7 @@ false_friends:
 # Exactly one per sentence. Rules are tried IN ORDER and the first match wins, so the more
 # specific categories come first.
 #
-# The five baseline categories (user_restriction, model_behavior, declared_intention,
+# Five general categories (user_restriction, model_behavior, declared_intention,
 # safeguard_description, caveat) keep apart statements about users, about model behaviour,
 # about intentions, about safeguards and provider caveats. The two added here are what this
 # indicator needs:

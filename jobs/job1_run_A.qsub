@@ -45,8 +45,8 @@ else
     # One model's generations are complete when every planned sample has a row. `aie_run.py
     # generate` is resumable, so a model that is partly done only runs what is missing.
     # `check` exits non-zero when anything is missing, so its output is captured first and
-    # searched with a here-string. Piped into grep, `set -o pipefail` turned that exit code
-    # into "complete, skip", so no model ever generated.
+    # searched with a here-string. Piping it into grep would let `set -o pipefail` turn that
+    # exit code into "complete, skip", and no model would ever generate.
     check_out="$(python scripts/aie_run.py check --study-id "$STUDY_ID" ${CFG[@]+"${CFG[@]}"} \
                    --split "$SPLIT" 2>&1 || true)"
     if ! grep -q "COMPLETE" <<< "$check_out"; then

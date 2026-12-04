@@ -1,7 +1,8 @@
 #!/bin/bash -l
 #
 # Job 5: the report. CPU ONLY -- no GPU is requested, because nothing here calls a model.
-# It reads the JSONL written by jobs 1-4 and produces runs/<study>/report/.
+# It reads the JSONL written by jobs 1-4 and produces runs/<study>/report/, including the
+# all-three-majority companion report in runs/<study>/report/majority_all_three/.
 #
 # It deliberately does NOT require the other jobs to have succeeded: if a run has no .done
 # marker, the report is still built and the missing sections are marked as missing. A

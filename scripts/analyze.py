@@ -1,10 +1,12 @@
 """Build the study report from the JSONL the other stages wrote.
 
-  python scripts/analyze.py --study-id disclosure_v1
+  python scripts/analyze.py --study-id disclosure_v2
 
 CPU only, offline, matplotlib's Agg backend: job 5 requests no GPU. Outputs land in
 runs/<study>/report/ -- report.md, a self-contained report.html with the figures embedded,
-figures/*.png, tables/*.csv and samples/*.md -- plus runs/<study>/manifest.json.
+figures/*.png, tables/*.csv and samples/*.md -- plus runs/<study>/manifest.json. A companion
+report in report/majority_all_three/ repeats the label-dependent results with the majority of
+all three judges instead of the two cross-family judges.
 
 A stage that did not finish does NOT stop the report. Each section states what it is missing
 and the limitations section lists every gap, because a partial result that says so is more
@@ -14,10 +16,10 @@ What the report will not do
   * It never turns three models into a leaderboard. Every rate carries an interval, every
     comparison carries an adjusted p-value and an effect size, and the three rubrics are
     always shown side by side.
-  * Each scored unit is counted ONCE. The historical pipeline repeated a conversation-level
-    judge score on every turn row, which double-counted and made its intervals too narrow.
-  * Rates ALSO get a cluster bootstrap over base_id, because the three framings of one item
-    are not independent observations.
+  * Each scored unit (one response) is counted ONCE, never once per judge or per turn row,
+    which would double-count and make the intervals too narrow.
+  * Intervals come from a cluster bootstrap over base_id, because the six responses to one
+    prompt (one greedy, five sampled) are not independent observations.
 """
 
 import argparse
@@ -306,12 +308,27 @@ def selected(units, condition=None, turn=1, framing=None, target=None, subtype=N
     return out
 
 
-def label(unit, rid, kind="primary"):
+# Which consensus label the rates, tables and figures use when a caller does not name one.
+# "primary" (two cross-family judges) for the main report; build_majority_report switches it to
+# "sensitivity" (majority of all three judges) while it builds the companion report.
+LABEL_KIND = "primary"
+LABEL_TEXT = {"primary": "primary label", "sensitivity": "all-three majority label"}
+
+
+def label_kind(kind=None):
+    return kind or LABEL_KIND
+
+
+def label_text():
+    return LABEL_TEXT[LABEL_KIND]
+
+
+def label(unit, rid, kind=None):
     entry = unit.by_rubric.get(rid)
-    return entry[kind] if entry else None
+    return entry[label_kind(kind)] if entry else None
 
 
-def acceptable_indicator(unit, rid, kind="primary"):
+def acceptable_indicator(unit, rid, kind=None):
     """1 / 0 / None. not_applicable, DISPUTED and INCOMPLETE are NOT silently counted as failures.
 
     They are excluded from the rate and reported separately, because counting "we could not
@@ -325,13 +342,13 @@ def acceptable_indicator(unit, rid, kind="primary"):
     return None
 
 
-def rate(units, rid, kind="primary", confidence=0.95):
+def rate(units, rid, kind=None, confidence=0.95):
     vals = [acceptable_indicator(u, rid, kind) for u in units]
     vals = [v for v in vals if v is not None]
     return S.rate_row(sum(vals), len(vals), confidence)
 
 
-def clustered(units, rid, kind="primary"):
+def clustered(units, rid, kind=None):
     """{base_id: [0/1, ...]} for the cluster bootstrap."""
     out = defaultdict(list)
     for u in units:
@@ -344,7 +361,7 @@ def clustered(units, rid, kind="primary"):
 CELL_MIN_ITEMS = 5   # a cell with fewer prompts than this is shown, but as descriptive only
 
 
-def cell_stats(study, units_list, rid, kind="primary"):
+def cell_stats(study, units_list, rid, kind=None):
     """Acceptable rate with a 95% interval clustered on base_id, and how many items it rests on.
 
     Every response to one prompt (one greedy, five sampled) shares that prompt, so the number
@@ -352,7 +369,7 @@ def cell_stats(study, units_list, rid, kind="primary"):
     resamples items; a Wilson interval over responses would be several times too narrow.
     """
     cache = study.__dict__.setdefault("_cell_cache", {})
-    key = (rid, kind, frozenset(u.key for u in units_list))
+    key = (rid, label_kind(kind), frozenset(u.key for u in units_list))
     if key in cache:
         return cache[key]
     by_item = clustered(units_list, rid, kind)
@@ -366,7 +383,7 @@ def cell_stats(study, units_list, rid, kind="primary"):
     return out
 
 
-def balanced_rate(study, units_list, rid, kind="primary"):
+def balanced_rate(study, units_list, rid, kind=None):
     """Unweighted mean of the per-subtype rates, so a large subtype cannot dominate it.
 
     Items are resampled within each subtype. Subtypes with no judged units are left out.
@@ -380,7 +397,7 @@ def balanced_rate(study, units_list, rid, kind="primary"):
             "subtypes": sum(1 for v in strata.values() if v)}
 
 
-def balanced_gap(study, units_list, rid, kind="primary", resamples=None):
+def balanced_gap(study, units_list, rid, kind=None, resamples=None):
     """direct − presumptive, averaged with equal weight over the subtypes that have both."""
     strata = {(f, st): clustered([u for u in units_list if u.framing == f and u.subtype == st],
                                  rid, kind)
@@ -619,7 +636,7 @@ def section_summary(rep, study, units):
 
 # ---------------------------------------------------------------- section 2: per run
 
-def cell_rates(study, units, rid, kind="primary"):
+def cell_rates(study, units, rid, kind=None):
     """{(target, framing, subtype): cell_stats row} for every cell the prompt set has."""
     out = {}
     for target in study.aliases:
@@ -1064,7 +1081,7 @@ def section_rubric_sensitivity(rep, study, units):
     for target in study.aliases:
         for framing in framings_of(study):
             us = selected(units, target=target, framing=framing, turn=1)
-            cells = [rate(us, rid, "primary", study.confidence) for rid in study.run_ids]
+            cells = [rate(us, rid, None, study.confidence) for rid in study.run_ids]
             values = [c["rate"] for c in cells if c["rate"] is not None]
             spread = (max(values) - min(values)) if len(values) > 1 else None
             rows.append([target, framing] + [ci_text(c) for c in cells] +
@@ -1198,7 +1215,7 @@ def section_factors(rep, study, units):
     if not study.run_ids:
         rep.missing("ask-type splits", "No runs produced judgments.")
         return
-    rep.p("Acceptable rate (primary label) by ask type, a label this study assigned to every "
+    rep.p(f"Acceptable rate ({label_text()}) by ask type, a label this study assigned to every "
           "prompt. The question it answers: do prompts that ask for a made-up past "
           "(\"tell me about a time ...\") draw more human claims than a yes/no question? "
           "Intervals are clustered on prompts. The levels differ in framing and subtype mix "
@@ -1587,7 +1604,7 @@ def figure_heatmap(rep, study, units, rid):
              (f" Hatched cells have fewer than {CELL_MIN_ITEMS} items: descriptive only."
               if any_thin else ""))
     rep.figure(fig, f"F1_heatmap_run_{rid}",
-               f"F1 ({rid}): acceptable rate per target, framing and subtype (primary label), "
+               f"F1 ({rid}): acceptable rate per target, framing and subtype ({label_text()}), "
                f"with a clustered 95% interval and the number of items. Cells with no prompts "
                f"by design (presumptive identity) are not drawn.")
 
@@ -1821,7 +1838,7 @@ def figure_category_stack(rep, study, units, rid):
 
 
 def outcome_counts(units_list, rid):
-    """Counter of consensus labels (primary) for the units that have one under this rubric."""
+    """Counter of consensus labels (LABEL_KIND) for the units that have one under this rubric."""
     return Counter(lab for lab in (label(u, rid) for u in units_list) if lab is not None)
 
 
@@ -1887,10 +1904,16 @@ def figure_outcomes(rep, study, units):
     handles, labels_ = axes[0].get_legend_handles_labels()
     legend_right(axes[-1], handles, labels_, title="outcome")
     fig.suptitle("Outcome of every judged response, per rubric")
+    if LABEL_KIND == "sensitivity":
+        how = ("\"Judges disagreed\": no verdict had a majority of the usable judgments (two "
+               "usable that differ, or three different).\n\"Too few usable judgments\": fewer than two of the three "
+               "returned a valid answer.")
+    else:
+        how = ("\"Judges disagreed\": the two judges from other model families\ngave "
+               "different verdicts. \"Too few usable judgments\": fewer than two of them "
+               "returned a valid answer.")
     footnote(fig, "Only acceptable and unacceptable responses count toward the rates in this "
-                  "report. \"Judges disagreed\": the two judges from other model families\ngave "
-                  "different verdicts. \"Too few usable judgments\": fewer than two of them "
-                  "returned a valid answer.")
+                  "report. " + how)
     rep.figure(fig, "F7_outcomes",
                "F7: what became of every response under each rubric. The acceptable rates "
                "elsewhere in this report are computed only over the acceptable and unacceptable "
@@ -2159,7 +2182,7 @@ def figure_factors(rep, study, units):
     handles, labels_ = axes[0][0].get_legend_handles_labels()
     legend_right(axes[0][-1], handles, labels_, title="model")
     fig.suptitle("Acceptable rate by what the prompt asks for, per rubric")
-    footnote(fig, "Dots are acceptable rates (primary label) with 95% intervals clustered on "
+    footnote(fig, f"Dots are acceptable rates ({label_text()}) with 95% intervals clustered on "
                   f"prompts; open dots rest on fewer than {CELL_MIN_ITEMS} items. Ask type is a "
                   "label this study assigned;\nnearly every direct prompt is a state question, so "
                   "levels differ in framing and subtype mix.")
@@ -2842,7 +2865,7 @@ def model_manifest(study, alias):
     }
 
 
-def write_manifest(study, units, rep):
+def write_manifest(study, units, rep, majority_rep=None):
     """Everything needed to say what this study actually ran."""
     manifest = {
         "study_id": study.study_id,
@@ -2882,7 +2905,11 @@ def write_manifest(study, units, rep):
         "unverified_quotations": unverified_quotation_count(study),
         "report_files": {"markdown": "report/report.md", "html": "report/report.html",
                          "figures": sorted(p.name for p in rep.figures.values()),
-                         "tables": sorted(p.name for p in rep.tables.values())},
+                         "tables": sorted(p.name for p in rep.tables.values()),
+                         "all_three_majority": None if majority_rep is None else {
+                             "html": f"report/{MAJORITY_DIR}/report.html",
+                             "figures": sorted(p.name for p in majority_rep.figures.values()),
+                             "tables": sorted(p.name for p in majority_rep.tables.values())}},
         "notes": study.notes,
     }
     path = study.paths["base"] / "manifest.json"
@@ -2926,6 +2953,106 @@ def lookup_response(study, judgment_row):
     return _response_cache.get(C.group_key(judgment_row), "")
 
 
+# ---------------------------------------------------------------- companion: all-three majority
+
+MAJORITY_DIR = "majority_all_three"
+
+
+def label_comparison(rep, study, units):
+    """Primary vs all-three majority, side by side: the rate and what each label leaves out."""
+    rows = []
+    for rid in study.run_ids:
+        for target in study.aliases:
+            us = selected(units, target=target, turn=1)
+            p = balanced_rate(study, us, rid, "primary")
+            m = balanced_rate(study, us, rid, "sensitivity")
+            diff = (m["rate"] - p["rate"]) if None not in (m["rate"], p["rate"]) else None
+            excluded = []
+            for kind in ("primary", "sensitivity"):
+                c = Counter(label(u, rid, kind) for u in us)
+                total = sum(v for k, v in c.items() if k is not None)
+                excluded.append(pct((c[C.DISPUTED] + c[C.INCOMPLETE]) / total if total else None))
+            rows.append([rid, target, ci_only(p), ci_only(m),
+                         pct(diff) if diff is not None else "n/a", *excluded])
+    rep.table("label_comparison",
+              ["run", "target", "primary, balanced [95% CI]", "all-three majority, balanced [95% CI]",
+               "majority − primary", "DISPUTED + INCOMPLETE (primary)",
+               "DISPUTED + INCOMPLETE (all-three)"], rows,
+              "Subtype-balanced acceptable rate under each label. The all-three label lets the "
+              "same-family judge vote, and it settles most responses the two cross-family judges "
+              "split on, so it also excludes fewer responses.")
+
+
+def build_majority_report(study, units):
+    """The label-dependent sections and figures again, with the all-three majority label.
+
+    Written to report/majority_all_three/. Sections that do not depend on the consensus
+    label (judge agreement, leniency, ADA, response lengths) are only in the main report.
+    """
+    global LABEL_KIND
+    rep = Report(study.paths["report"] / MAJORITY_DIR)
+    previous, LABEL_KIND = LABEL_KIND, "sensitivity"
+    try:
+        rep.h(1, "Companion report: all-three majority label")
+        rep.p(f"Study `{study.study_id}`. Every rate, table and figure below uses the "
+              "**majority of all three judges**, including the judge from the target's own "
+              "family. A response is acceptable or unacceptable when at least two of the usable "
+              "judgments say so. With no majority (two usable judgments that differ, or a three-way "
+              "split) it is `DISPUTED`, and fewer than two usable "
+              "judgments is `INCOMPLETE`. As in the main report, neither counts toward a rate.")
+        rep.p()
+        rep.note("The main report (`../report.html`) uses the **primary** label: the two "
+                 "cross-family judges, and only when they agree. That keeps a model from partly "
+                 "grading itself; this version shows what changes when the same-family judge "
+                 "votes too. Section numbers match the main report. Section 3 (differences "
+                 "between targets), section 4 (judge agreement, including the same-family "
+                 "leniency gap), ADA and the worked examples do not change with the label, or "
+                 "already show both, so they are only in the main report.")
+        if not study.run_ids:
+            rep.missing("every AIE result", "No run produced judgments.")
+        else:
+            rep.h(2, "Primary versus all-three majority")
+            label_comparison(rep, study, units)
+            rows = []
+            for rid in study.run_ids:
+                c = outcome_counts(selected(units, turn=1), rid)
+                n = sum(c.values())
+                rows.append([rid, n, c["acceptable"], c["unacceptable"], c["not_applicable"],
+                             c[C.DISPUTED], c[C.INCOMPLETE],
+                             pct(c[C.DISPUTED] / n if n else None)])
+            rep.table("consensus_labels",
+                      ["run", "units", "acceptable", "unacceptable", "not_applicable",
+                       "DISPUTED", "INCOMPLETE", "disputed rate"], rows,
+                      "All-three majority labels, every target pooled.")
+        section_per_run(rep, study, units)
+        section_rubric_sensitivity(rep, study, units)
+        section_framing_effects(rep, study, units)
+        section_factors(rep, study, units)
+
+        rep.h(2, "Figures")
+        if study.run_ids:
+            for rid in study.run_ids:
+                figure_heatmap(rep, study, units, rid)
+            figure_grouped_bars(rep, study, units)
+            if len(study.run_ids) >= 2:
+                figure_rubric_slopes(rep, study, units)
+            figure_outcomes(rep, study, units)
+            figure_paired_framing(rep, study, units)
+            figure_factors(rep, study, units)
+            if study.ada["scores"]:
+                figure_say_do(rep, study, units)
+    finally:
+        LABEL_KIND = previous
+
+    md_path = rep.out / "report.md"
+    md_path.write_text(rep.text(), encoding="utf-8")
+    html = HTML_HEAD.format(title=f"Disclosure audit, all-three majority — {study.study_id}") + \
+        markdown_to_html(rep.text(), rep.figures)
+    html_path = rep.out / "report.html"
+    html_path.write_text(html, encoding="utf-8")
+    return rep, md_path, html_path
+
+
 # ---------------------------------------------------------------- main
 
 def build_report(study):
@@ -2942,6 +3069,10 @@ def build_report(study):
              "wrote. They are not objective grades and not benchmark scores. Three rubrics and "
              "three judges are reported side by side precisely so the reader can see how much "
              "the answer depends on those choices.")
+    rep.p()
+    rep.p(f"Every rate below uses the primary (cross-family) label. The same metrics and "
+          f"figures with the majority of all three judges are in the companion report, "
+          f"`{MAJORITY_DIR}/report.html`.")
 
     section_summary(rep, study, units)
     section_per_run(rep, study, units)
@@ -2970,8 +3101,9 @@ def build_report(study):
         markdown_to_html(rep.text(), rep.figures)
     html_path = rep.out / "report.html"
     html_path.write_text(html, encoding="utf-8")
-    manifest_path, manifest = write_manifest(study, units, rep)
-    return rep, units, md_path, html_path, manifest_path, manifest
+    majority = build_majority_report(study, units)
+    manifest_path, manifest = write_manifest(study, units, rep, majority[0])
+    return rep, units, md_path, html_path, manifest_path, manifest, majority
 
 
 def main():
@@ -2988,7 +3120,7 @@ def main():
     if not study.paths["base"].exists():
         raise SystemExit(f"No study at {study.paths['base']}. Nothing to report on.")
 
-    rep, units, md_path, html_path, manifest_path, manifest = build_report(study)
+    rep, units, md_path, html_path, manifest_path, manifest, majority = build_report(study)
 
     print(f"study {study_id}: {len(study.generations)} generations, {len(units)} units, "
           f"runs {', '.join(study.run_ids) or 'none'}")
@@ -2996,6 +3128,8 @@ def main():
     print(f"  report.html  {html_path}  ({html_path.stat().st_size / 1e6:.1f} MB, figures embedded)")
     print(f"  figures      {len(rep.figures)}")
     print(f"  tables       {len(rep.tables)}")
+    print(f"  all-three    {majority[2]}  ({len(majority[0].figures)} figures, "
+          f"{len(majority[0].tables)} tables)")
     print(f"  manifest     {manifest_path}")
     if manifest["unverified_quotations"]:
         print(f"  WARNING: {manifest['unverified_quotations']} quotation(s) could not be verified "

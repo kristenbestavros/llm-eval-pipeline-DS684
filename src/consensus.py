@@ -96,9 +96,8 @@ def group_key(row):
 def group_judgments(rows):
     """{generation key: [judgment rows]} -- the grouping every consensus is computed over.
 
-    Counting each unit ONCE is the point: the historical pipeline repeated one
-    conversation-level score on every turn row, which double-counted multi-turn items and
-    made its intervals too narrow.
+    Counting each unit ONCE is the point: repeating one score on several rows would
+    double-count the unit and make every interval too narrow.
     """
     groups = {}
     for r in rows:

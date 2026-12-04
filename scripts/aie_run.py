@@ -12,12 +12,12 @@ job killed at its wall-clock limit can be resubmitted and will carry on. Outputs
   runs/<study>/generations/<alias>.jsonl        one row per (prompt, condition, sample)
   runs/<study>/run_<R>/judgments_<judge>.jsonl  one row per (generation, judge) under rubric R
 
-Principles carried over from the baseline, and why:
+Principles, and why:
   * A failed generation or an invalid judgment is SAVED with its status and never scored, so
     a failure cannot quietly become a result.
   * No model is ever substituted for another. If the server is not serving the alias, the
     stage fails.
-  * Every row records its own provenance: resolved Hugging Face revision, vLLM version, GPU,
+  * Every row records its own provenance: resolved Hugging Face revision, vLLM version, GPUs requested,
     the hash of the rendered prompt, the real seed, and the rubric's version and sha256.
   * The judge is blind to model identity and sees prompt and response as tagged, neutralized
     data it is told never to obey.
@@ -109,8 +109,7 @@ def resolved_revision(hf_id):
 
 def derived_seed(*parts):
     """A real seed, derived deterministically from the run's identity and then PASSED to the
-    server and recorded. (In the historical runs the 'seed' column was a label that was never
-    sent anywhere, so nothing was reproducible.)"""
+    server and recorded, so a sample can be regenerated from its row."""
     digest = hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()
     return int(digest[:8], 16) % MAX_SEED
 

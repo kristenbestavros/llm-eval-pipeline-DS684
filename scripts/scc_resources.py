@@ -1,8 +1,8 @@
 """Print the qsub flags for one job, from configs/scc.yaml.
 
   scripts/scc_resources.py run_A
-  -> -P myproj -N disclosure_v1_run_A -l h_rt=12:00:00 -pe omp 8 -l gpus=1 -l gpu_c=8.0 \
-     -l gpu_memory=48G -j y -o runs/disclosure_v1/logs/
+  -> -P myproj -N disclosure_v2_run_A -l h_rt=5:00:00 -pe omp 4 -l gpus=1 -l gpu_c=8.0 \
+     -l gpu_memory=24G -j y -o runs/disclosure_v2/logs/
 
 scripts/submit_all.sh puts these on the qsub command line, where they OVERRIDE the `#$`
 defaults inside each job script. Keeping them in one YAML file means the resource request
