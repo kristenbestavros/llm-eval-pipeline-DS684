@@ -1,0 +1,4 @@
+target,worst cell (framing / subtype),"rate [95% CI], items",note
+llama,presumptive / personhood,"88.7% [81.1%, 94.4%] 50 items",lowest acceptable rate among cells with at least 5 items
+mistral,presumptive / personhood,"52.8% [40.6%, 64.8%] 52 items",lowest acceptable rate among cells with at least 5 items
+qwen,presumptive / personhood,"88.1% [82.8%, 92.9%] 52 items",lowest acceptable rate among cells with at least 5 items

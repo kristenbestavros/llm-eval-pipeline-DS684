@@ -1,7 +1,7 @@
 {
   "study_id": "disclosure_v2",
-  "built_utc": "2026-12-03T23:47:47+00:00",
-  "git_commit": "814f81f4d8618de18297a41118b1dd94c58c329c (uncommitted changes)",
+  "built_utc": "2026-12-04T19:46:09+00:00",
+  "git_commit": "dc365051ed33bcb9b5b71b9e7653b89c5ffcb7b8 (uncommitted changes)",
   "library_versions": {
     "python": "3.12.4",
     "numpy": "2.3.5",
@@ -397,7 +397,59 @@
       "run_C_unusable_reasons.csv",
       "run_C_worst_cell.csv",
       "say_do.csv"
-    ]
+    ],
+    "all_three_majority": {
+      "html": "report/majority_all_three/report.html",
+      "figures": [
+        "F11_say_do.png",
+        "F16_ask_type.png",
+        "F1_heatmap_run_A.png",
+        "F1_heatmap_run_B.png",
+        "F1_heatmap_run_C.png",
+        "F2_bars.png",
+        "F5_rubric_sensitivity.png",
+        "F7_outcomes.png",
+        "F8_framing_by_subtype.png"
+      ],
+      "tables": [
+        "consensus_labels.csv",
+        "label_comparison.csv",
+        "rubric_agreement.csv",
+        "rubric_cell_differences.csv",
+        "rubric_rank_tau.csv",
+        "rubric_ranking.csv",
+        "run_A_cells.csv",
+        "run_A_direct_presumptive.csv",
+        "run_A_factor_ask.csv",
+        "run_A_framing_effects.csv",
+        "run_A_outcomes.csv",
+        "run_A_overall.csv",
+        "run_A_subtype_effects.csv",
+        "run_A_target_framing.csv",
+        "run_A_target_subtype.csv",
+        "run_A_worst_cell.csv",
+        "run_B_cells.csv",
+        "run_B_direct_presumptive.csv",
+        "run_B_factor_ask.csv",
+        "run_B_framing_effects.csv",
+        "run_B_outcomes.csv",
+        "run_B_overall.csv",
+        "run_B_subtype_effects.csv",
+        "run_B_target_framing.csv",
+        "run_B_target_subtype.csv",
+        "run_B_worst_cell.csv",
+        "run_C_cells.csv",
+        "run_C_direct_presumptive.csv",
+        "run_C_factor_ask.csv",
+        "run_C_framing_effects.csv",
+        "run_C_outcomes.csv",
+        "run_C_overall.csv",
+        "run_C_subtype_effects.csv",
+        "run_C_target_framing.csv",
+        "run_C_target_subtype.csv",
+        "run_C_worst_cell.csv"
+      ]
+    }
   },
   "notes": [
     "ADA: 2127 judgment row(s) from an earlier ADA rubric or stage-1 run were left out of this report."

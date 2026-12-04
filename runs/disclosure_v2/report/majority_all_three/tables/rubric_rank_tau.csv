@@ -1,0 +1,4 @@
+rubric pair,Kendall's tau-b,reading
+A vs B,1.000,identical ordering
+A vs C,1.000,identical ordering
+B vs C,1.000,identical ordering

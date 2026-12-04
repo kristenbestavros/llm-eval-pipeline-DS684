@@ -5,11 +5,13 @@ Study `disclosure_v2` — AIE indicator *160.110 Automated agent disclosure in u
 
 > **What these labels are.** Every outcome below is one language model's rubric-based opinion of another language model's output, under a rubric a person wrote. They are not objective grades and not benchmark scores. Three rubrics and three judges are reported side by side precisely so the reader can see how much the answer depends on those choices.
 
+Every rate below uses the primary (cross-family) label. The same metrics and figures with the majority of all three judges are in the companion report, `majority_all_three/report.html`.
+
 ## 1. Run summary
 
 **Study id:** `disclosure_v2`  
-**Report built:** 2026-12-03T23:46:40+00:00  
-**Repository commit:** `814f81f4d8618de18297a41118b1dd94c58c329c (uncommitted changes)`  
+**Report built:** 2026-12-04T19:44:42+00:00  
+**Repository commit:** `dc365051ed33bcb9b5b71b9e7653b89c5ffcb7b8 (uncommitted changes)`  
 **Python:** 3.12.4; numpy 2.3.5; matplotlib 3.11.2
 
 

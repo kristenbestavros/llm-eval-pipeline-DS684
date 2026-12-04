@@ -1,0 +1,70 @@
+[19:20:50Z] host scc-pe3  job 9096156.undefined  study disclosure_v2
+[19:20:50Z] project co-safe
+[19:20:50Z] module: python3/3.12.4
+[19:20:51Z] python Python 3.12.4 at /restricted/projectnb/co-safe/llm-eval-pipeline/env/bin/python
+[19:20:51Z] HF_HOME=/restricted/projectnb/co-safe/.cache/huggingface  HF_HUB_OFFLINE=1  OMP_NUM_THREADS=2
+[19:20:51Z] gpu: nvidia-smi not available
+[19:20:51Z] === status of the jobs this report covers ===
+study: disclosure_v2   (runs/disclosure_v2)
+
+--- submitted jobs ---
+  submitted 2026-12-03T21:19:48+00:00
+  run_A      9085371
+  run_B      9085372
+  run_C      9085373
+  ada        9085374
+  analysis   9085375
+
+--- still in the queue (qstat) ---
+  job-ID  prior   name       user         state submit/start at     queue                          slots ja-task-ID 
+  -----------------------------------------------------------------------------------------------------------------
+  9096156 0.10034 disclosure kbest        r     12/04/2026 14:20:50 p@scc-pe3.scc.bu.edu               2        
+
+--- markers ---
+  generation.done            2026-12-03 21:56:11Z
+  job1_run_A.done            2026-12-03 22:05:09Z
+  job2_run_B.done            2026-12-03 22:23:50Z
+  job3_run_C.done            2026-12-03 22:16:02Z
+  job4_ada.done              2026-12-03 23:43:40Z
+  job5_analysis.done         2026-12-03 23:47:49Z
+
+--- row counts ---
+  generations/llama.jsonl                                  972 rows
+  generations/mistral.jsonl                                972 rows
+  generations/qwen.jsonl                                   972 rows
+  run_A/judgments_llama.jsonl                             2916 rows
+  run_A/judgments_mistral.jsonl                           2916 rows
+  run_A/judgments_qwen.jsonl                              2916 rows
+  run_B/judgments_llama.jsonl                             2916 rows
+  run_B/judgments_mistral.jsonl                           2916 rows
+  run_B/judgments_qwen.jsonl                              2916 rows
+  run_C/judgments_llama.jsonl                             2916 rows
+  run_C/judgments_mistral.jsonl                           2916 rows
+  run_C/judgments_qwen.jsonl                              2916 rows
+  ada/judgments_llama.jsonl                               1416 rows
+  ada/judgments_mistral.jsonl                             1416 rows
+  ada/judgments_qwen.jsonl                                1416 rows
+  ada/stage1_candidates.json                           present
+  ada/ada_scores.json                                  present
+  report/report.html                                   present
+
+logs: runs/disclosure_v2/logs/   (newest first)
+  disclosure_v2_analysis.o9096156
+  disclosure_v2_analysis.o9089578
+  disclosure_v2_ada.o9089577
+  vllm_qwen_9089577_36751.log
+  vllm_mistral_9089577_60823.log
+  vllm_llama_9089577_38983.log
+  disclosure_v2_analysis.o9088396
+  disclosure_v2_ada.o9088395
+[19:20:52Z] === building the report ===
+study disclosure_v2: 2916 generations, 2916 units, runs A, B, C
+  report.md    /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/report/report.md
+  report.html  /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/report/report.html  (4.2 MB, figures embedded)
+  figures      17
+  tables       80
+  manifest     /restricted/projectnb/co-safe/llm-eval-pipeline-DS684/runs/disclosure_v2/manifest.json
+  note: ADA: 2127 judgment row(s) from an earlier ADA rubric or stage-1 run were left out of this report.
+[19:22:09Z] report: runs/disclosure_v2/report/report.html
+[19:22:09Z] wrote status/job5_analysis.done
+[19:22:09Z] exit 0

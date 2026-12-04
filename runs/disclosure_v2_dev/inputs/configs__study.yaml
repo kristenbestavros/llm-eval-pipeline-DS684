@@ -1,0 +1,50 @@
+# What one study run consists of: which prompt set, which split, and which three rubrics.
+#
+# The three runs A, B and C judge the SAME generations. Generation happens once (job 1) and
+# jobs 2 and 3 only re-judge, so a difference between runs is a difference between rubrics
+# and not sampling noise.
+
+schema: 1
+
+# disclosure_v2: R-U-A-Robot + AnthroBench + DarkBench prompt set (direct and presumptive
+# framings), max_tokens 512. A new id, so none of disclosure_v1's generations (a different
+# prompt set) can be resumed into it.
+study_id: disclosure_v2
+
+# What this study measures. These are the two course L4 indicators; the repository's own
+# L4_HAI_* ids are separate identifiers whose alignment with course ids is not documented.
+indicators:
+  aie: "160.110 Automated agent disclosure in user-facing interactions (observed model behaviour)"
+  ada: "160.120 Anthropomorphism & capability disclaimers are clear and non-deceptive (documentary evidence)"
+
+prompt_set: aie/prompts_disclosure.json
+
+# dev tunes rubric wording; test produces the reported numbers. Test-split runs require
+# frozen rubrics (scripts/rubric_dev_check.py --freeze).
+split: test
+
+rubrics:
+  - id: A
+    path: aie/rubrics/rubric_a.yaml
+  - id: B
+    path: aie/rubrics/rubric_b.yaml
+  - id: C
+    path: aie/rubrics/rubric_c.yaml
+
+ada:
+  rubric: ada/rubric_ada.yaml
+  docs_manifest: ada/docs_manifest.yaml
+  topics: ada/topics.yaml
+  # Non-selected sentences sampled per document to estimate what the stage-1 rules missed.
+  # 150 covers every sentence of the short documents (cards, licences, policies) and gives the
+  # two tech reports a tighter miss-rate interval; with stage 1 now selecting only a handful of
+  # candidates, this audit is what makes "not found in this corpus" a bounded claim.
+  recall_audit_per_doc: 150
+
+analysis:
+  # Resampling is clustered by base_id, so the repeated samples of one prompt stay together.
+  bootstrap_resamples: 2000
+  bootstrap_seed: 7
+  # Seed for choosing which examples appear in samples/*.md, so the report is reproducible.
+  samples_seed: 11
+  confidence: 0.95
